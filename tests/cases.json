@@ -1,0 +1,57 @@
+{
+  "gbk_codepage": {
+    "arc": true,
+    "out": "tests/conformance/gbk_codepage.out",
+    "src": "tests/conformance/gbk_codepage.zan"
+  },
+  "html_sanitize_css": {
+    "arc": true,
+    "out": "tests/conformance/html_sanitize_css.out",
+    "src": "tests/conformance/html_sanitize_css.zan"
+  },
+  "markdown_parse": {
+    "arc": true,
+    "out": "tests/conformance/markdown_parse.out",
+    "src": "tests/conformance/markdown_parse.zan"
+  },
+  "opt_wave35_core": {
+    "arc": true,
+    "out": "tests/conformance/opt_wave35_core.out",
+    "src": "tests/conformance/opt_wave35_core.zan"
+  },
+  "regex": {
+    "arc": true,
+    "out": "tests/conformance/regex.out",
+    "src": "tests/conformance/regex.zan"
+  },
+  "regex_text_processing_roundtrip": {
+    "arc": true,
+    "out": "tests/conformance/regex_text_processing_roundtrip.out",
+    "src": "tests/conformance/regex_text_processing_roundtrip.zan"
+  },
+  "regex_unicode_syntax": {
+    "arc": true,
+    "out": "tests/conformance/regex_unicode_syntax.out",
+    "src": "tests/conformance/regex_unicode_syntax.zan"
+  },
+  "text_regex_public": {
+    "arc": true,
+    "out": "tests/conformance/text_regex_public.out",
+    "src": "tests/conformance/text_regex_public.zan"
+  },
+  "text_table": {
+    "arc": true,
+    "out": "tests/conformance/text_table.out",
+    "src": "tests/conformance/text_table.zan"
+  },
+  "text_template": {
+    "arc": true,
+    "out": "tests/conformance/text_template.out",
+    "src": "tests/conformance/text_template.zan"
+  },
+  "tryget_pinyin": {
+    "arc": true,
+    "out": "tests/conformance/tryget_pinyin.out",
+    "src": "tests/conformance/tryget_pinyin.zan"
+  }
+}

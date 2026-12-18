@@ -30,7 +30,7 @@ Zan.Text 与 Zan.Json 互相依赖。
 - `src/System/Text/data/pinyin.txt`：Pinyin 运行时数据。查找顺序：env
   `ZAN_PINYIN_DATA` → exe 同目录 → zan_embed（`text/pinyin.txt`，zanc 对携带
   Pinyin 的程序自动嵌入，与 Gui skins 同机制）→ 源码检出向上六层找
-  `packages/Zan.Text/src/System/Text/data/pinyin.txt`。
+  `.zan-packages/Zan.Text/src/Zan/Text/data/pinyin.txt`。
 
 ## 编码表
 

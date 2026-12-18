@@ -464,10 +464,10 @@ public class Pinyin {
             return zan_embed_read("text/pinyin.txt");
         }
         if (exe.Length > 0) {
-            p = exe + "/packages/Zan.Text/src/System/Text/data/pinyin.txt";
+            p = exe + "/.zan-packages/Zan.Text/src/Zan/Text/data/pinyin.txt";
             if (Pinyin.ReadableFile(p)) { return Pinyin.ReadSmallFile(p); }
         }
-        p = "packages/Zan.Text/src/System/Text/data/pinyin.txt";
+        p = ".zan-packages/Zan.Text/src/Zan/Text/data/pinyin.txt";
         if (Pinyin.ReadableFile(p)) { return Pinyin.ReadSmallFile(p); }
         return "";
     }

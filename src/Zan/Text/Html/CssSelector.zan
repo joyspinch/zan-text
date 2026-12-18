@@ -574,7 +574,7 @@ public class CssSelector {
             while (p != null) {
                 if (CssSelector.MatchCompoundAt(p, target, -1, -1)
                     && CssSelector.MatchChain(p, cx, idx - 1, failMemo)) { return true; }
-                p = p.ElementParent();
+                p = p?.ElementParent();
             }
             if (failMemo != null && idx < 62) {
                 long prev = 0L;

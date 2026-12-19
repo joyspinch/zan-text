@@ -427,8 +427,10 @@ public class CssSelector {
             return p;
         }
         if (p.name == "nth-child" || p.name == "nth-of-type") {
-            if (!CssSelector.ParseNth(p.arg, p)) { p.unsupported = true; }
-            else { p.kind = p.name == "nth-of-type" ? 8 : 7; }
+            int a;
+            int b;
+            if (!CssSelector.ParseNth(p.arg, out a, out b)) { p.unsupported = true; }
+            else { p.nthA = a; p.nthB = b; p.kind = p.name == "nth-of-type" ? 8 : 7; }
             return p;
         }
         if (p.name == "first-child") { p.kind = 1; return p; }
@@ -461,12 +463,14 @@ public class CssSelector {
     }
 
     // 解析 an+b（"odd"/"even"/"n"/"-n+3"/"2n + 1"/"3"…，符合 CSS Syntax An+B）。
-    static bool ParseNth(string expr, CssPseudo p) {
+    static bool ParseNth(string expr, out int nthA, out int nthB) {
+        nthA = 0;
+        nthB = 0;
         if (expr == null) { return false; }
         string s = CssSelector.AsciiLower(expr.Trim());
         if (s.Length == 0) { return false; }
-        if (s == "odd") { p.nthA = 2; p.nthB = 1; return true; }
-        if (s == "even") { p.nthA = 2; p.nthB = 0; return true; }
+        if (s == "odd") { nthA = 2; nthB = 1; return true; }
+        if (s == "even") { nthA = 2; nthB = 0; return true; }
         int nAt = -1;
         for (int i = 0; i < s.Length; i = i + 1) {
             if ((s[i] & 255) == 110) { nAt = i; break; }
@@ -474,8 +478,8 @@ public class CssSelector {
         if (nAt < 0) {
             int v;
             if (!CssSelector.ParseIntStrict(s, out v)) { return false; }
-            p.nthA = 0;
-            p.nthB = v;
+            nthA = 0;
+            nthB = v;
             return true;
         }
         int a;
@@ -494,8 +498,8 @@ public class CssSelector {
             string signedNum = (sc == 45 ? "-" : "+") + tail.Substring(j);
             if (!CssSelector.ParseIntStrict(signedNum, out b)) { return false; }
         }
-        p.nthA = a;
-        p.nthB = b;
+        nthA = a;
+        nthB = b;
         return true;
     }
 

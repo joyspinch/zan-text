@@ -14,20 +14,20 @@ class Program {
         d["啊"] = "a";
         d["中"] = "zhong";
         string v = "unset";
-        Check(d.TryGetValue("啊", v), "tryget hit");
+        Check(d.TryGetValue("啊", out v), "tryget hit");
         Check(v == "a", "tryget hit value");
-        Check(!d.TryGetValue("不在", v), "tryget miss");
-        Check(v == "a", "tryget miss keeps value");
+        Check(!d.TryGetValue("不在", out v), "tryget miss");
+        Check(v == null, "tryget miss resets value");
         Check(d.TryGetValue("中", out string w), "tryget inline out");
         Check(w == "zhong", "tryget inline out value");
 
         Dictionary<string, int> di = new Dictionary<string, int>();
         di["k1"] = 42;
         int iv = -1;
-        Check(di.TryGetValue("k1", iv), "tryget int hit");
+        Check(di.TryGetValue("k1", out iv), "tryget int hit");
         Check(iv == 42, "tryget int value");
-        Check(!di.TryGetValue("nope", iv), "tryget int miss");
-        Check(iv == 42, "tryget int miss keeps value");
+        Check(!di.TryGetValue("nope", out iv), "tryget int miss");
+        Check(iv == 0, "tryget int miss resets value");
 
         Dictionary<string, string> d2 = new Dictionary<string, string>();
         d2["key"] = "survives";

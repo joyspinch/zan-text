@@ -418,11 +418,6 @@ public class Pinyin {
         return Pinyin.Utf8ByteWidth(ch[0] & 255);
     }
 
-    [DllImport("crt")]
-    private static extern int zan_embed_has(string name);
-
-    [DllImport("crt")]
-    private static extern string zan_embed_read(string name);
 
     public static string ReadSmallFile(string path) {
         if (path == null || path.Length == 0) { return ""; }
@@ -452,7 +447,7 @@ public class Pinyin {
     }
 
     public static bool EmbedExists(string path) {
-        return zan_embed_has(path) != 0;
+        return File.EmbedExists(path);
     }
 
     // Load the "汉字拼音" dictionary text through the same kind of
@@ -460,8 +455,8 @@ public class Pinyin {
         string exe = Pinyin.ExeDir();
         string p = exe + "/pinyin.txt";
         if (Pinyin.ReadableFile(p)) { return Pinyin.ReadSmallFile(p); }
-        if (Pinyin.EmbedExists("text/pinyin.txt")) {
-            return zan_embed_read("text/pinyin.txt");
+        if (File.EmbedExists("text/pinyin.txt")) {
+            return Pinyin.ReadSmallFile("text/pinyin.txt");
         }
         if (exe.Length > 0) {
             p = exe + "/.zan-packages/Zan.Text/src/Zan/Text/data/pinyin.txt";

@@ -308,7 +308,7 @@ public class CssSelector {
             if (c >= 65 && c <= 90) { c = c + 32; }
             dst[i] = (byte)c;
         }
-        return NativeMemory.GetString((nint)buf, 0, n);
+        return Buffer.GetString(buf, 0, n);
     }
 
     CssCompound ParseCompound() {

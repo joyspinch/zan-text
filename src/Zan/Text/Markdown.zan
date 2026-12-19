@@ -116,7 +116,7 @@ public class Markdown {
     }
 
     // 流式按 CR/CRLF/LF 步进下一行切片（语义与 Lines() 逐行一致，包括尾换行后的空行；无 CR 时走 memchr 快路径）。
-    private static bool NextLine(Span<byte> sp, nint tp, int len, bool hasCr, ref int pos, out int lineStart, out int lineEnd) {
+    private static bool NextLine(string text, Span<byte> sp, int len, bool hasCr, ref int pos, out int lineStart, out int lineEnd) {
         if (pos > len) {
             lineStart = len;
             lineEnd = len;
@@ -125,7 +125,7 @@ public class Markdown {
         int p = pos;
         lineStart = p;
         if (!hasCr) {
-            int nl = p < len ? NativeMemory.Find(tp, p, 10, len - p) : -1;
+            int nl = p < len ? Buffer.IndexOf(text, p, len - p, (byte)10) : -1;
             if (nl < 0) {
                 lineEnd = len;
                 pos = len + 1;
@@ -174,17 +174,17 @@ public class Markdown {
     }
 
     // 在 [from, end) 内查找单字节 target，找不到返回 -1。
-    private static int FindByteInRange(nint tp, int from, int end, int target) {
+    private static int FindByteInRange(string text, int from, int end, int target) {
         int rem = end - from;
         if (rem <= 0) { return -1; }
-        return NativeMemory.Find(tp, from, target, rem);
+        return Buffer.IndexOf(text, from, rem, (byte)target);
     }
 
     // 在 [from, end) 内查找双同字节 (ch, ch)，找不到返回 -1。
-    private static int FindDoubleByteInRange(Span<byte> sp, nint tp, int from, int end, int ch) {
+    private static int FindDoubleByteInRange(string text, Span<byte> sp, int from, int end, int ch) {
         int p = from;
         while (p + 1 < end) {
-            int hit = NativeMemory.Find(tp, p, ch, end - 1 - p);
+            int hit = Buffer.IndexOf(text, p, end - 1 - p, (byte)ch);
             if (hit < 0) { return -1; }
             if ((sp[hit + 1] & 255) == ch) { return hit; }
             p = hit + 1;
@@ -193,7 +193,7 @@ public class Markdown {
     }
 
     // 单遍融合行内解析 + HTML 转义切片 [start, end) 直接写入原生 StringBuilder。
-    private static void AppendInlineSlice(StringBuilder html, Span<byte> sp, nint tp, int start, int end, int depth) {
+    private static void AppendInlineSlice(StringBuilder html, string text, Span<byte> sp, nint tp, int start, int end, int depth) {
         if (start >= end) { return; }
         if (depth < 0 || depth >= 32) {
             Markdown.AppendEscapedSlice(html, sp, tp, start, end);
@@ -218,11 +218,11 @@ public class Markdown {
             if (c <= 62) {
                 if (c == 42) {
                     if (i + 1 < end && (sp[i + 1] & 255) == 42) {
-                        int close = noDoubleStar ? -1 : Markdown.FindDoubleByteInRange(sp, tp, i + 2, end, 42);
+                        int close = noDoubleStar ? -1 : Markdown.FindDoubleByteInRange(text, sp, i + 2, end, 42);
                         if (close > i + 2) {
                             if (i > plainStart) { html.Append(new StringView(tp + (nint)plainStart, i - plainStart)); }
                             html.Append("<strong>");
-                            Markdown.AppendInlineSlice(html, sp, tp, i + 2, close, depth + 1);
+                            Markdown.AppendInlineSlice(html, text, sp, tp, i + 2, close, depth + 1);
                             html.Append("</strong>");
                             i = close + 2;
                             plainStart = i;
@@ -231,11 +231,11 @@ public class Markdown {
                             i = i + 2;
                         }
                     } else {
-                        int close = noSingleStar ? -1 : Markdown.FindByteInRange(tp, i + 1, end, 42);
+                        int close = noSingleStar ? -1 : Markdown.FindByteInRange(text, i + 1, end, 42);
                         if (close > i + 1) {
                             if (i > plainStart) { html.Append(new StringView(tp + (nint)plainStart, i - plainStart)); }
                             html.Append("<em>");
-                            Markdown.AppendInlineSlice(html, sp, tp, i + 1, close, depth + 1);
+                            Markdown.AppendInlineSlice(html, text, sp, tp, i + 1, close, depth + 1);
                             html.Append("</em>");
                             i = close + 1;
                             plainStart = i;
@@ -272,7 +272,7 @@ public class Markdown {
                 else if (nc == 39) { html.Append("&#39;"); i = i + 2; plainStart = i; }
                 else { plainStart = i + 1; i = i + 2; }
             } else if (c == 96) {
-                int close = noBacktick ? -1 : Markdown.FindByteInRange(tp, i + 1, end, 96);
+                int close = noBacktick ? -1 : Markdown.FindByteInRange(text, i + 1, end, 96);
                 if (close >= 0) {
                     if (i > plainStart) { html.Append(new StringView(tp + (nint)plainStart, i - plainStart)); }
                     html.Append("<code>");
@@ -286,11 +286,11 @@ public class Markdown {
                 }
             } else if (c == 95) {
                 if (i + 1 < end && (sp[i + 1] & 255) == 95) {
-                    int close = noDoubleUnder ? -1 : Markdown.FindDoubleByteInRange(sp, tp, i + 2, end, 95);
+                    int close = noDoubleUnder ? -1 : Markdown.FindDoubleByteInRange(text, sp, i + 2, end, 95);
                     if (close > i + 2) {
                         if (i > plainStart) { html.Append(new StringView(tp + (nint)plainStart, i - plainStart)); }
                         html.Append("<strong>");
-                        Markdown.AppendInlineSlice(html, sp, tp, i + 2, close, depth + 1);
+                        Markdown.AppendInlineSlice(html, text, sp, tp, i + 2, close, depth + 1);
                         html.Append("</strong>");
                         i = close + 2;
                         plainStart = i;
@@ -299,11 +299,11 @@ public class Markdown {
                         i = i + 2;
                     }
                 } else {
-                    int close = noSingleUnder ? -1 : Markdown.FindByteInRange(tp, i + 1, end, 95);
+                    int close = noSingleUnder ? -1 : Markdown.FindByteInRange(text, i + 1, end, 95);
                     if (close > i + 1) {
                         if (i > plainStart) { html.Append(new StringView(tp + (nint)plainStart, i - plainStart)); }
                         html.Append("<em>");
-                        Markdown.AppendInlineSlice(html, sp, tp, i + 1, close, depth + 1);
+                        Markdown.AppendInlineSlice(html, text, sp, tp, i + 1, close, depth + 1);
                         html.Append("</em>");
                         i = close + 1;
                         plainStart = i;
@@ -313,13 +313,13 @@ public class Markdown {
                     }
                 }
             } else if (c == 91) {
-                int labelEnd = noCloseBracket ? -1 : Markdown.FindByteInRange(tp, i + 1, end, 93);
+                int labelEnd = noCloseBracket ? -1 : Markdown.FindByteInRange(text, i + 1, end, 93);
                 if (labelEnd < 0) { noCloseBracket = true; }
                 int urlEnd = -1;
                 if (labelEnd >= 0 && labelEnd + 1 < end && (sp[labelEnd + 1] & 255) == 40) {
                     int uFrom = labelEnd + 2;
                     if (uFrom < noCloseParenFrom) {
-                        urlEnd = Markdown.FindByteInRange(tp, uFrom, end, 41);
+                        urlEnd = Markdown.FindByteInRange(text, uFrom, end, 41);
                         if (urlEnd < 0) { noCloseParenFrom = uFrom; }
                     }
                 }
@@ -341,10 +341,10 @@ public class Markdown {
                         html.Append("<a href=\"");
                         Markdown.AppendEscapedSlice(html, sp, tp, us, ue);
                         html.Append("\">");
-                        Markdown.AppendInlineSlice(html, sp, tp, i + 1, labelEnd, depth + 1);
+                        Markdown.AppendInlineSlice(html, text, sp, tp, i + 1, labelEnd, depth + 1);
                         html.Append("</a>");
                     } else {
-                        Markdown.AppendInlineSlice(html, sp, tp, i + 1, labelEnd, depth + 1);
+                        Markdown.AppendInlineSlice(html, text, sp, tp, i + 1, labelEnd, depth + 1);
                     }
                     i = urlEnd + 1;
                     plainStart = i;
@@ -366,21 +366,21 @@ public class Markdown {
         int len = text.Length;
         nint tp = (nint)text;
         Span<byte> sp = new Span<byte>(tp, len);
-        bool hasCr = NativeMemory.Find(tp, 0, 13, len) >= 0;
+        bool hasCr = Buffer.IndexOf(text, 0, len, (byte)13) >= 0;
         StringBuilder html = new StringBuilder(len + (len >> 1) + 64);
         int pos = 0;
         int ls = 0;
         int le = 0;
-        bool hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+        bool hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
         bool first = true;
         while (hasLine) {
             if (ls >= le) {
-                hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+                hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
                 continue;
             }
             int c0 = sp[ls] & 255;
             if ((c0 == 32 || c0 == 9 || c0 == 13 || c0 == 10) && Markdown.IsBlankSlice(sp, ls, le)) {
-                hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+                hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
                 continue;
             }
 
@@ -388,16 +388,16 @@ public class Markdown {
                 if (!first) { html.Append("\n"); }
                 first = false;
                 html.Append("<pre><code>");
-                hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+                hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
                 bool codeFirst = true;
                 while (hasLine && !(ls + 3 <= le && (sp[ls] & 255) == 96 && Markdown.IsFenceSlice(sp, ls, le))) {
                     if (!codeFirst) { html.Append("\n"); }
                     Markdown.AppendEscapedSlice(html, sp, tp, ls, le);
                     codeFirst = false;
-                    hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+                    hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
                 }
                 if (hasLine) {
-                    hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+                    hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
                 }
                 html.Append("</code></pre>");
                 continue;
@@ -411,9 +411,9 @@ public class Markdown {
                     string openH = heading == 1 ? "<h1>" : (heading == 2 ? "<h2>" : (heading == 3 ? "<h3>" : (heading == 4 ? "<h4>" : (heading == 5 ? "<h5>" : "<h6>"))));
                     string closeH = heading == 1 ? "</h1>" : (heading == 2 ? "</h2>" : (heading == 3 ? "</h3>" : (heading == 4 ? "</h4>" : (heading == 5 ? "</h5>" : "</h6>"))));
                     html.Append(openH);
-                    Markdown.AppendInlineSlice(html, sp, tp, ls + heading + 1, le, 0);
+                    Markdown.AppendInlineSlice(html, text, sp, tp, ls + heading + 1, le, 0);
                     html.Append(closeH);
-                    hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+                    hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
                     continue;
                 }
             }
@@ -427,9 +427,9 @@ public class Markdown {
                     while (hasLine && Markdown.ListKindSlice(sp, ls, le) == listKind) {
                         int at = Markdown.ListBodySlice(sp, ls, le, listKind);
                         html.Append("<li>");
-                        Markdown.AppendInlineSlice(html, sp, tp, at, le, 0);
+                        Markdown.AppendInlineSlice(html, text, sp, tp, at, le, 0);
                         html.Append("</li>");
-                        hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+                        hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
                     }
                     html.Append(listKind == 2 ? "</ol>" : "</ul>");
                     continue;
@@ -444,9 +444,9 @@ public class Markdown {
                 while (hasLine && ls < le && (sp[ls] & 255) == 62) {
                     if (!quoteFirst) { html.Append(" "); }
                     int at = (le - ls > 1 && (sp[ls + 1] & 255) == 32) ? (ls + 2) : (ls + 1);
-                    Markdown.AppendInlineSlice(html, sp, tp, at, le, 0);
+                    Markdown.AppendInlineSlice(html, text, sp, tp, at, le, 0);
                     quoteFirst = false;
-                    hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+                    hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
                 }
                 html.Append("</p></blockquote>");
                 continue;
@@ -463,9 +463,9 @@ public class Markdown {
                 if ((pc0 == 96 || pc0 == 35 || pc0 == 62 || pc0 == 45 || pc0 == 42 || pc0 == 43 || (pc0 >= 48 && pc0 <= 57))
                     && Markdown.IsBlockStartSlice(sp, ls, le)) { break; }
                 if (!paraFirst) { html.Append(" "); }
-                Markdown.AppendInlineSlice(html, sp, tp, ls, le, 0);
+                Markdown.AppendInlineSlice(html, text, sp, tp, ls, le, 0);
                 paraFirst = false;
-                hasLine = Markdown.NextLine(sp, tp, len, hasCr, ref pos, out ls, out le);
+                hasLine = Markdown.NextLine(text, sp, len, hasCr, ref pos, out ls, out le);
             }
             html.Append("</p>");
         }
@@ -495,7 +495,7 @@ public class Markdown {
         nint tp = (nint)text;
         Span<byte> sp = new Span<byte>(tp, len);
         StringBuilder html = new StringBuilder(len + 32);
-        Markdown.AppendInlineSlice(html, sp, tp, 0, len, depth);
+        Markdown.AppendInlineSlice(html, text, sp, tp, 0, len, depth);
         return html.ToString();
     }
 

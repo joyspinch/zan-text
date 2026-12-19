@@ -60,7 +60,6 @@ public partial class RegexProgram {
     string pattern;
     string error;
 
-    nint pbuf;
     int plen;
     int ppos;
     int parseDepth;
@@ -102,7 +101,6 @@ public partial class RegexProgram {
         this.dotAll = false;
         this.pattern = "";
         this.error = "";
-        this.pbuf = 0;
         this.plen = 0;
         this.ppos = 0;
         this.parseDepth = 0;
@@ -127,23 +125,14 @@ public partial class RegexProgram {
         p.pattern = pattern;
         p.ignoreCase = ignoreCase;
         p.plen = pattern.Length;
-        p.pbuf = NativeMemory.Alloc(p.plen + 1);
-        try {
-            if (p.plen > 0) { NativeMemory.PutString(p.pbuf, 0, pattern, p.plen); }
-            p.ParseInlineFlags();
-            p.Emit(RegexProgram.OpSave(), 0, 0, 0);
-            p.ParseAlt();
-            if (p.error.Length == 0 && p.ppos < p.plen) {
-                p.error = "unexpected ')' at " + p.ppos;
-            }
-            p.Emit(RegexProgram.OpSave(), 1, 0, 0);
-            p.Emit(RegexProgram.OpMatch(), 0, 0, 0);
-        } finally {
-            if (p.pbuf != 0) {
-                NativeMemory.Free(p.pbuf);
-                p.pbuf = 0;
-            }
+        p.ParseInlineFlags();
+        p.Emit(RegexProgram.OpSave(), 0, 0, 0);
+        p.ParseAlt();
+        if (p.error.Length == 0 && p.ppos < p.plen) {
+            p.error = "unexpected ')' at " + p.ppos;
         }
+        p.Emit(RegexProgram.OpSave(), 1, 0, 0);
+        p.Emit(RegexProgram.OpMatch(), 0, 0, 0);
         if (p.error.Length == 0) {
             p.Freeze();
         }
@@ -796,7 +785,7 @@ public partial class RegexProgram {
                 int startSp = sp;
                 int limit = len;
                 if (!this.dotAll && sp < len) {
-                    int nl = NativeMemory.Find(inpPtr, sp, 10, len - sp);
+                    int nl = Buffer.IndexOf(run.input, sp, len - sp, (byte)10);
                     if (nl >= 0) { limit = nl; }
                 }
                 if (minReq > 0 && limit == startSp) { return false; }

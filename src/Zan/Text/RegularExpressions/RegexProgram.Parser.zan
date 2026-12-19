@@ -11,7 +11,7 @@ public partial class RegexProgram {
     // 查看模式第 i 个字节，越界返回 -1。
     public int PeekAt(int i) {
         if (i < 0 || i >= this.plen) { return -1; }
-        return new Span<byte>(this.pbuf + i, 1)[0];
+        return this.pattern[i] & 255;
     }
 
     // 查看当前字节，模式末尾返回 -1。
@@ -26,7 +26,7 @@ public partial class RegexProgram {
 
     // 读取一个码点（多字节字面量按整体处理）。
     public int NextCp() {
-        int packed = RegexProgram.DecodeAt(this.pbuf, this.plen, this.ppos);
+        int packed = RegexProgram.DecodeStrAt(this.pattern, this.plen, this.ppos);
         if (packed < 0) {
             this.ppos = this.ppos + 1;
             return -1;

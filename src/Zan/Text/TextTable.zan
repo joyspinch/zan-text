@@ -60,7 +60,7 @@ public class TextTable {
         return total;
     }
 
-    private static int WriteBorder(byte[] buf, nint bp, int di, int[] widths) {
+    private static int WriteBorder(byte[] buf, int di, int[] widths) {
         buf[di] = 43; // '+'
         di = di + 1;
         if (widths == null) { return di; }
@@ -69,7 +69,7 @@ public class TextTable {
             long wl = (long)widths[i] + 2L;
             if (wl > 0L) {
                 int w = (int)wl;
-                NativeMemory.Fill(bp + (nint)di, 45, w); // '-'
+                Buffer.Fill(buf, di, w, (byte)45); // '-'
                 di = di + w;
             }
             buf[di] = 43; // '+'
@@ -96,8 +96,8 @@ public class TextTable {
         return total;
     }
 
-    // 目标缓冲已预填充空格（0x20）：单次 Fill 免除每格 padding，单元格用 NativeMemory.Copy 避免逐字节边界检查。
-    private static int WriteLinePreFilled(byte[] buf, nint bp, int di, List<string> cells, int[] widths) {
+    // 目标缓冲已预填充空格（0x20）：单次 Fill 免除每格 padding，单元格用 Buffer.CopyString 块拷贝。
+    private static int WriteLinePreFilled(byte[] buf, int di, List<string> cells, int[] widths) {
         buf[di] = 124; // '|'
         di = di + 1;
         if (widths == null) { return di; }
@@ -111,7 +111,7 @@ public class TextTable {
                 if (cell != null) {
                     clen = cell.Length;
                     if (clen > 0) {
-                        NativeMemory.Copy(bp + (nint)di, (nint)cell, clen);
+                        Buffer.CopyString(cell, 0, buf, di, clen);
                     }
                 }
             }
@@ -141,39 +141,36 @@ public class TextTable {
         int borderLen = (int)borderLenL;
         int total = (int)totalL;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
-        NativeMemory.Fill(bp, 32, total);
-        int di = TextTable.WriteBorder(buf, bp, 0, widths);
+        Buffer.Fill(buf, 0, total, (byte)32);
+        int di = TextTable.WriteBorder(buf, 0, widths);
         buf[di] = 10; di = di + 1;
-        di = TextTable.WriteLinePreFilled(buf, bp, di, headers, widths);
+        di = TextTable.WriteLinePreFilled(buf, di, headers, widths);
         buf[di] = 10; di = di + 1;
-        NativeMemory.Copy(bp + (nint)di, bp, borderLen);
+        Buffer.BlockCopy(buf, 0, buf, di, borderLen);
         di = di + borderLen;
         buf[di] = 10; di = di + 1;
         for (int r = 0; r < rcnt; r = r + 1) {
-            di = TextTable.WriteLinePreFilled(buf, bp, di, rows[r], widths);
+            di = TextTable.WriteLinePreFilled(buf, di, rows[r], widths);
             buf[di] = 10; di = di + 1;
         }
-        NativeMemory.Copy(bp + (nint)di, bp, borderLen);
-        return NativeMemory.GetString(bp, 0, total);
+        Buffer.BlockCopy(buf, 0, buf, di, borderLen);
+        return Buffer.GetString(buf, 0, total);
     }
 
     // 渲染分隔线：每列按 widths[i]+2 个 `-` 输出，形如 `+----+---+`。
     public static string Border(int[] widths) {
         int total = (int)TextTable.BorderLenLong(widths);
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
-        TextTable.WriteBorder(buf, bp, 0, widths);
-        return NativeMemory.GetString(bp, 0, total);
+        TextTable.WriteBorder(buf, 0, widths);
+        return Buffer.GetString(buf, 0, total);
     }
 
     // 渲染一行：单元格左对齐、按 widths 补空格；cells 缺列时以空单元格补齐。
     public static string Line(List<string> cells, int[] widths) {
         int total = (int)TextTable.LineLenLong(cells, widths);
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
-        NativeMemory.Fill(bp, 32, total);
-        TextTable.WriteLinePreFilled(buf, bp, 0, cells, widths);
-        return NativeMemory.GetString(bp, 0, total);
+        Buffer.Fill(buf, 0, total, (byte)32);
+        TextTable.WriteLinePreFilled(buf, 0, cells, widths);
+        return Buffer.GetString(buf, 0, total);
     }
 }

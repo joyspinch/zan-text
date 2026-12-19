@@ -163,7 +163,7 @@ public class HtmlUtil {
         int n = text.Length;
         if (n == 0) { return ""; }
         nint tp = (nint)text;
-        int i = NativeMemory.Find(tp, 0, 38, n);
+        int i = Buffer.IndexOf(text, 0, n, (byte)38);
         if (i < 0) { return text; }
 
         StringBuilder sb = null;
@@ -181,7 +181,7 @@ public class HtmlUtil {
                 i = i + 1;
             }
             if (i >= n) { break; }
-            i = NativeMemory.Find(tp, i, 38, n - i);
+            i = Buffer.IndexOf(text, i, n - i, (byte)38);
         }
         if (sb == null) { return text; }
         if (start < n) { sb.Append(new StringView(tp + (nint)start, n - start)); }
@@ -195,7 +195,7 @@ public class HtmlUtil {
         if (sliceLen > text.Length - sliceStart) { sliceLen = text.Length - sliceStart; }
         int end = sliceStart + sliceLen;
         nint tp = (nint)text;
-        int i = NativeMemory.Find(tp, sliceStart, 38, sliceLen);
+        int i = Buffer.IndexOf(text, sliceStart, sliceLen, (byte)38);
         if (i < 0) {
             if (sliceStart == 0 && sliceLen == text.Length) { return text; }
             return text.Substring(sliceStart, sliceLen);
@@ -216,7 +216,7 @@ public class HtmlUtil {
                 i = i + 1;
             }
             if (i >= end) { break; }
-            i = NativeMemory.Find(tp, i, 38, end - i);
+            i = Buffer.IndexOf(text, i, end - i, (byte)38);
         }
         if (sb == null) {
             if (sliceStart == 0 && sliceLen == text.Length) { return text; }

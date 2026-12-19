@@ -138,7 +138,7 @@ public class Regex {
             long mhi = p.startMaskHi;
             int search = start + 1;
             while (search < len) {
-                int hit = NativeMemory.Find(ptr, search, reqB, len - search);
+                int hit = Buffer.IndexOf(input, search, len - search, (byte)reqB);
                 if (hit < 0) { return -1; }
                 int rStart = hit;
                 while (rStart > start) {
@@ -161,7 +161,7 @@ public class Regex {
         int nextReq = len;
         if (reqB > 0) {
             if (start >= len) { return -1; }
-            nextReq = NativeMemory.Find(ptr, start, reqB, len - start);
+            nextReq = Buffer.IndexOf(input, start, len - start, (byte)reqB);
             if (nextReq < 0) { return -1; }
         }
         if (sk == 1) {
@@ -172,14 +172,14 @@ public class Regex {
             return end0 >= 0 ? 0 : -1;
         }
         if (sk == 2) {
-            // 精确 ASCII 首字节：用 SIMD NativeMemory.Find 直接跳至候选起点
+            // 精确 ASCII 首字节：用 SIMD Buffer.IndexOf 直接跳至候选起点
             int sb0 = p.startByte;
             int at = start;
             while (at < len) {
-                int hit = NativeMemory.Find(ptr, at, sb0, len - at);
+                int hit = Buffer.IndexOf(input, at, len - at, (byte)sb0);
                 if (hit < 0) { return -1; }
                 if (reqB > 0 && hit > nextReq) {
-                    nextReq = NativeMemory.Find(ptr, hit, reqB, len - hit);
+                    nextReq = Buffer.IndexOf(input, hit, len - hit, (byte)reqB);
                     if (nextReq < 0) { return -1; }
                 }
                 int end = p.RunAtStr(run, hit, start);
@@ -209,7 +209,7 @@ public class Regex {
                     continue;
                 }
                 if (reqB > 0 && at > nextReq) {
-                    nextReq = NativeMemory.Find(ptr, at, reqB, len - at);
+                    nextReq = Buffer.IndexOf(input, at, len - at, (byte)reqB);
                     if (nextReq < 0) { return -1; }
                 }
                 int end = p.RunAtStr(run, at, start);
@@ -302,7 +302,7 @@ public class Regex {
         string rep = replacement == null ? "" : replacement;
         int repLen = rep.Length;
         nint repPtr = repLen > 0 ? (nint)rep : (nint)0;
-        bool plain = repLen == 0 || NativeMemory.Find(repPtr, 0, 36, repLen) < 0;
+        bool plain = repLen == 0 || Buffer.IndexOf(rep, 0, repLen, (byte)36) < 0;
 
         // 预解析含 '$' 的替换模板为 (kind, a, b) 段：
         // kind=0 表示 rep[a..a+b) 字面量；kind=1 表示捕获组号 a；kind=2 表示单个 '$' 字节。
@@ -346,12 +346,12 @@ public class Regex {
                     i = i + 2;
                     start = i;
                 } else if (d == 123) {
-                    int close = NativeMemory.Find(repPtr, i + 2, 125, repLen - (i + 2));
+                    int close = Buffer.IndexOf(rep, i + 2, repLen - (i + 2), (byte)125);
                     if (close < 0) {
                         i = i + 1;
                         start = i - 1;
                     } else {
-                        string body = NativeMemory.GetString(repPtr, i + 2, close - i - 2);
+                        string body = rep.Substring(i + 2, close - i - 2);
                         int gi = this.RefNumber(body);
                         if (gi < 0) {
                             segKind[segCount] = 0;
@@ -416,7 +416,7 @@ public class Regex {
                     outBuf = Regex.GrowReplaceBuf(outBuf, outLen, gap);
                     cap = outBuf.Length;
                 }
-                NativeMemory.Copy((nint)outBuf + outLen, inPtr + outPos, gap);
+                Buffer.CopyString(input, outPos, outBuf, outLen, gap);
                 outLen = outLen + gap;
             }
             if (plain) {
@@ -425,7 +425,7 @@ public class Regex {
                         outBuf = Regex.GrowReplaceBuf(outBuf, outLen, repLen);
                         cap = outBuf.Length;
                     }
-                    NativeMemory.Copy((nint)outBuf + outLen, repPtr, repLen);
+                    Buffer.CopyString(rep, 0, outBuf, outLen, repLen);
                     outLen = outLen + repLen;
                 }
             } else {
@@ -440,7 +440,7 @@ public class Regex {
                         if (slen == 1) {
                             outBuf[outLen] = (byte)(rep[segA[s]] & 255);
                         } else {
-                            NativeMemory.Copy((nint)outBuf + outLen, repPtr + segA[s], slen);
+                            Buffer.CopyString(rep, segA[s], outBuf, outLen, slen);
                         }
                         outLen = outLen + slen;
                     } else if (k == 1) {
@@ -453,7 +453,7 @@ public class Regex {
                                 outBuf = Regex.GrowReplaceBuf(outBuf, outLen, glen);
                                 cap = outBuf.Length;
                             }
-                            NativeMemory.Copy((nint)outBuf + outLen, inPtr + gs, glen);
+                            Buffer.CopyString(input, gs, outBuf, outLen, glen);
                             outLen = outLen + glen;
                         }
                     } else {
@@ -482,10 +482,10 @@ public class Regex {
             if ((long)outLen + (long)tail > (long)cap) {
                 outBuf = Regex.GrowReplaceBuf(outBuf, outLen, tail);
             }
-            NativeMemory.Copy((nint)outBuf + outLen, inPtr + outPos, tail);
+            Buffer.CopyString(input, outPos, outBuf, outLen, tail);
             outLen = outLen + tail;
         }
-        return NativeMemory.GetString((nint)outBuf, 0, outLen);
+        return Buffer.GetString(outBuf, 0, outLen);
     }
 
     private static byte[] GrowReplaceBuf(byte[] outBuf, int outLen, int extra) {
@@ -500,88 +500,8 @@ public class Regex {
             if (ncap > 2147483591L) { ncap = 2147483591L; break; }
         }
         byte[] nb = new byte[(int)ncap];
-        if (outLen > 0) { NativeMemory.Copy((nint)nb, (nint)outBuf, outLen); }
+        if (outLen > 0) { Array.Copy(outBuf, 0, nb, 0, outLen); }
         return nb;
-    }
-
-    // 零 Match / 零临时 StringBuilder 直接把替换串展开写入目标 sb。
-    private void AppendExpanded(StringBuilder sb, nint inPtr, int[] caps, int groups, string replacement) {
-        int n = replacement.Length;
-        nint rPtr = (nint)replacement;
-        Span<byte> rbuf = new Span<byte>(rPtr, n);
-        int i = 0;
-        int start = 0;
-        while (i < n) {
-            int c = rbuf[i] & 255;
-            if (c != 36 || i + 1 >= n) {
-                i = i + 1;
-                continue;
-            }
-            if (i > start) {
-                sb.Append(NativeMemory.GetString(rPtr, start, i - start));
-            }
-            int d = rbuf[i + 1] & 255;
-            if (d == 36) {
-                sb.Append("$");
-                i = i + 2;
-                start = i;
-            } else if (d == 38) {
-                int gs0 = caps[0];
-                int ge0 = caps[1];
-                if (gs0 >= 0 && ge0 > gs0) {
-                    sb.Append(NativeMemory.GetString(inPtr, gs0, ge0 - gs0));
-                }
-                i = i + 2;
-                start = i;
-            } else if (d == 123) {
-                int close = NativeMemory.Find(rPtr, i + 2, 125, n - (i + 2));
-                if (close < 0) {
-                    i = i + 1;
-                    start = i - 1;
-                } else {
-                    string body = NativeMemory.GetString(rPtr, i + 2, close - i - 2);
-                    int gi = this.RefNumber(body);
-                    if (gi < 0) {
-                        sb.Append(NativeMemory.GetString(rPtr, i, close - i + 1));
-                    } else if (gi < groups) {
-                        int gs = caps[gi * 2];
-                        int ge = caps[gi * 2 + 1];
-                        if (gs >= 0 && ge > gs) {
-                            sb.Append(NativeMemory.GetString(inPtr, gs, ge - gs));
-                        }
-                    }
-                    i = close + 1;
-                    start = i;
-                }
-            } else if (d >= 48 && d <= 57) {
-                int gi = d - 48;
-                int j = i + 2;
-                while (j < n) {
-                    int dj = rbuf[j] & 255;
-                    if (dj >= 48 && dj <= 57 && gi * 10 + (dj - 48) < groups) {
-                        gi = gi * 10 + (dj - 48);
-                        j = j + 1;
-                    } else {
-                        break;
-                    }
-                }
-                if (gi < groups) {
-                    int gs = caps[gi * 2];
-                    int ge = caps[gi * 2 + 1];
-                    if (gs >= 0 && ge > gs) {
-                        sb.Append(NativeMemory.GetString(inPtr, gs, ge - gs));
-                    }
-                }
-                i = j;
-                start = i;
-            } else {
-                i = i + 1;
-                start = i - 1;
-            }
-        }
-        if (start < n) {
-            sb.Append(NativeMemory.GetString(rPtr, start, n - start));
-        }
     }
 
     // 仅替换第一个匹配。

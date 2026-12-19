@@ -185,7 +185,7 @@ public class HtmlPolicy {
             if (c >= 65 && c <= 90) { c = c + 32; }
             dst[i] = (byte)c;
         }
-        return NativeMemory.GetString((nint)buf, 0, len);
+        return Buffer.GetString(buf, 0, len);
     }
 
     // 放开一个标签。

@@ -152,10 +152,10 @@ public class HtmlParser {
             if (c != 60) {
                 int start = this.pos;
                 int rem = this.len - (start + 1);
-                int lt = rem > 0 ? NativeMemory.Find(sp, start + 1, 60, rem) : -1;
+                int lt = rem > 0 ? Buffer.IndexOf(this.src, start + 1, rem, (byte)60) : -1;
                 this.pos = lt < 0 ? this.len : lt;
                 int tlen = this.pos - start;
-                int amp = NativeMemory.Find(sp, start, 38, tlen);
+                int amp = Buffer.IndexOf(this.src, start, tlen, (byte)38);
                 if (amp < 0) {
                     this.AddText(this.InternPlainSlice(start, tlen));
                 } else {
@@ -222,16 +222,14 @@ public class HtmlParser {
         int c0 = needle[0] & 255;
         int lo = (c0 >= 65 && c0 <= 90) ? (c0 + 32) : c0;
         int hi = (lo >= 97 && lo <= 122) ? (lo - 32) : lo;
-        nint sp = (nint)this.src;
         int limit = this.len - m + 1;
         int i = from;
         while (i < limit) {
             int hit;
             if (lo == hi) {
-                hit = NativeMemory.Find(sp, i, lo, limit - i);
+                hit = Buffer.IndexOf(this.src, i, limit - i, (byte)lo);
             } else {
-                int rel = NativeMemory.IndexOfAny(sp + (nint)i, limit - i, (byte)lo, (byte)hi);
-                hit = rel < 0 ? -1 : (i + rel);
+                hit = Buffer.IndexOfAny(this.src, i, limit - i, (byte)lo, (byte)hi);
             }
             if (hit < 0) { return -1; }
             if (this.MatchAt(needle, hit)) { return hit; }
@@ -289,7 +287,7 @@ public class HtmlParser {
     void SkipBogus() {
         int from = this.pos + 2;
         int rem = this.len - from;
-        int end = rem > 0 ? NativeMemory.Find(this.srcPtr, from, 62, rem) : -1;
+        int end = rem > 0 ? Buffer.IndexOf(this.src, from, rem, (byte)62) : -1;
         if (end < 0) { this.pos = this.len; } else { this.pos = end + 1; }
     }
 
@@ -317,7 +315,7 @@ public class HtmlParser {
         Span<byte> buf = new Span<byte>(this.srcPtr, this.len);
         while (j < this.len && HtmlUtil.IsNameChar(buf[j] & 255)) { j = j + 1; }
         int rem = this.len - j;
-        int gt = rem > 0 ? NativeMemory.Find(this.srcPtr, j, 62, rem) : -1;
+        int gt = rem > 0 ? Buffer.IndexOf(this.src, j, rem, (byte)62) : -1;
         this.pos = gt < 0 ? this.len : gt + 1;
         int nlen = j - nameStart;
         if (nlen <= 0) { return; }
@@ -403,7 +401,7 @@ public class HtmlParser {
                         k = k + 1;
                         vs = k;
                         int rem = this.len - k;
-                        int qe = rem > 0 ? NativeMemory.Find(this.srcPtr, k, q, rem) : -1;
+                        int qe = rem > 0 ? Buffer.IndexOf(this.src, k, rem, (byte)q) : -1;
                         k = qe < 0 ? this.len : qe;
                         ve = k;
                         if (k < this.len) { k = k + 1; }
@@ -430,7 +428,7 @@ public class HtmlParser {
                 int vlen = ve - vs;
                 string decoded = "";
                 if (vlen > 0) {
-                    int amp = NativeMemory.Find(this.srcPtr, vs, 38, vlen);
+                    int amp = Buffer.IndexOf(this.src, vs, vlen, (byte)38);
                     decoded = amp < 0 ? this.src.Substring(vs, vlen) : HtmlUtil.DecodeEntitiesSlice(this.src, vs, vlen);
                 }
                 am.Add(attrName, decoded);
@@ -440,7 +438,7 @@ public class HtmlParser {
                 int vlen = ve - vs;
                 string decoded = "";
                 if (vlen > 0) {
-                    int amp = NativeMemory.Find(this.srcPtr, vs, 38, vlen);
+                    int amp = Buffer.IndexOf(this.src, vs, vlen, (byte)38);
                     decoded = amp < 0 ? this.src.Substring(vs, vlen) : HtmlUtil.DecodeEntitiesSlice(this.src, vs, vlen);
                 }
                 am.Add(attrName, decoded);
@@ -523,7 +521,7 @@ public class HtmlParser {
         if (at >= 0) {
             int j = this.pos + closeTag.Length;
             int rem = this.len - j;
-            int gt = rem > 0 ? NativeMemory.Find(this.srcPtr, j, 62, rem) : -1;
+            int gt = rem > 0 ? Buffer.IndexOf(this.src, j, rem, (byte)62) : -1;
             this.pos = gt < 0 ? this.len : gt + 1;
         }
     }

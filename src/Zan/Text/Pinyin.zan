@@ -26,7 +26,7 @@ public class Pinyin {
             Span<byte> dsp = new Span<byte>(dPtr, dataLen);
             int pos = 0;
             while (pos < dataLen) {
-                int nl = NativeMemory.Find(dPtr, pos, 10, dataLen - pos);
+                int nl = Buffer.IndexOf(data, pos, dataLen - pos, (byte)10);
                 int lineEnd = nl >= 0 ? nl : dataLen;
                 int contentEnd = lineEnd;
                 // CRLF 检出的工作区里 data 文件每行尾带 \r，剥除尾 \r
@@ -56,7 +56,7 @@ public class Pinyin {
                                         blob = Pinyin.GrowBuf(blob, blobLen, blobLen + pyLen, out blobPtr);
                                     }
                                     bo = blobLen;
-                                    NativeMemory.Copy(blobPtr + (nint)bo, (nint)py, pyLen);
+                                    Buffer.CopyString(py, 0, blob, bo, pyLen);
                                     blobLen = blobLen + pyLen;
                                     blobOffs[py] = bo;
                                 }
@@ -74,7 +74,7 @@ public class Pinyin {
                 pos = nl >= 0 ? nl + 1 : dataLen;
             }
             byte[] finalBlob = new byte[blobLen > 0 ? blobLen : 1];
-            if (blobLen > 0) { NativeMemory.Copy((nint)finalBlob, blobPtr, blobLen); }
+            if (blobLen > 0) { Array.Copy(blob, 0, finalBlob, 0, blobLen); }
             PinyinTables built = new PinyinTables();
             built.bmpTable = tbl;
             built.bmpInitial = ini;
@@ -99,7 +99,7 @@ public class Pinyin {
         if (capL > 2147483591L) { capL = 2147483591L; }
         byte[] grown = new byte[(int)capL];
         nint gp = (nint)grown;
-        if (used > 0) { NativeMemory.Copy(gp, (nint)buf, used); }
+        if (used > 0) { Array.Copy(buf, 0, grown, 0, used); }
         bp = gp;
         return grown;
     }
@@ -165,7 +165,7 @@ public class Pinyin {
                                     outSp[di + k] = tsp[nonHanStart + k];
                                 }
                             } else {
-                                NativeMemory.Copy(outPtr + (nint)di, tPtr + (nint)nonHanStart, segLen);
+                                Buffer.CopyString(text, nonHanStart, outBuf, di, segLen);
                             }
                             di = di + segLen;
                         }
@@ -192,10 +192,10 @@ public class Pinyin {
                             outSp = new Span<byte>(outPtr, outCap);
                         }
                         if (segLen > 0) {
-                            NativeMemory.Copy(outPtr + (nint)di, tPtr + (nint)nonHanStart, segLen);
+                            Buffer.CopyString(text, nonHanStart, outBuf, di, segLen);
                             di = di + segLen;
                         }
-                        NativeMemory.Copy(outPtr + (nint)di, (nint)py, pyLen);
+                        Buffer.CopyString(py, 0, outBuf, di, pyLen);
                         di = di + pyLen;
                         i = i + 3;
                         nonHanStart = i;
@@ -219,10 +219,10 @@ public class Pinyin {
                             outSp = new Span<byte>(outPtr, outCap);
                         }
                         if (segLen > 0) {
-                            NativeMemory.Copy(outPtr + (nint)di, tPtr + (nint)nonHanStart, segLen);
+                            Buffer.CopyString(text, nonHanStart, outBuf, di, segLen);
                             di = di + segLen;
                         }
-                        NativeMemory.Copy(outPtr + (nint)di, (nint)py, pyLen);
+                        Buffer.CopyString(py, 0, outBuf, di, pyLen);
                         di = di + pyLen;
                         i = i + 3;
                         nonHanStart = i;
@@ -242,10 +242,10 @@ public class Pinyin {
             if ((long)di + (long)tail > (long)outCap) {
                 outBuf = Pinyin.GrowBuf(outBuf, di, (long)di + (long)tail, out outPtr);
             }
-            NativeMemory.Copy(outPtr + (nint)di, tPtr + (nint)nonHanStart, tail);
+            Buffer.CopyString(text, nonHanStart, outBuf, di, tail);
             di = di + tail;
         }
-        return NativeMemory.GetString(outPtr, 0, di);
+        return Buffer.GetString(outBuf, 0, di);
     }
 
     // characters pass through. "中文" -> "ZW", "hello 世界" -> "hello SJ".
@@ -290,7 +290,7 @@ public class Pinyin {
                                     outSp[di + k] = tsp[nonHanStart + k];
                                 }
                             } else {
-                                NativeMemory.Copy(outPtr + (nint)di, tPtr + (nint)nonHanStart, segLen);
+                                Buffer.CopyString(text, nonHanStart, outBuf, di, segLen);
                             }
                             di = di + segLen;
                         }
@@ -314,7 +314,7 @@ public class Pinyin {
                         }
                         int segLen = i - nonHanStart;
                         if (segLen > 0) {
-                            NativeMemory.Copy(outPtr + (nint)di, tPtr + (nint)nonHanStart, segLen);
+                            Buffer.CopyString(text, nonHanStart, outBuf, di, segLen);
                             di = di + segLen;
                         }
                         int ch0 = py[0] & 255;
@@ -335,10 +335,10 @@ public class Pinyin {
         if (outBuf == null) { return text; }
         int tail = len - nonHanStart;
         if (tail > 0) {
-            NativeMemory.Copy(outPtr + (nint)di, tPtr + (nint)nonHanStart, tail);
+            Buffer.CopyString(text, nonHanStart, outBuf, di, tail);
             di = di + tail;
         }
-        return NativeMemory.GetString(outPtr, 0, di);
+        return Buffer.GetString(outBuf, 0, di);
     }
 
     public static string ToPinyinChar(string ch) {
@@ -361,7 +361,7 @@ public class Pinyin {
         nint dPtr = dataLen > 0 ? (nint)data : 0;
         int pos = 0;
         while (pos < dataLen) {
-            int nl = NativeMemory.Find(dPtr, pos, 10, dataLen - pos);
+            int nl = Buffer.IndexOf(data, pos, dataLen - pos, (byte)10);
             int lineEnd = nl >= 0 ? nl : dataLen;
             int contentEnd = lineEnd;
             if (contentEnd > pos && (data[contentEnd - 1] & 255) == 13) {

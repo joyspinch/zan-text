@@ -331,7 +331,7 @@ public class Gbk {
         }
         if (di == n) { return outBuf; }
         byte[] res = new byte[di];
-        if (di > 0) { NativeMemory.Copy((nint)res, (nint)outBuf, di); }
+        if (di > 0) { Array.Copy(outBuf, 0, res, 0, di); }
         return res;
     }
 

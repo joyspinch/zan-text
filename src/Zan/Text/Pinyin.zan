@@ -419,9 +419,15 @@ public class Pinyin {
     }
 
 
+    private const long MaxDictFileBytes = 16777216L;
+
     public static string ReadSmallFile(string path) {
         if (path == null || path.Length == 0) { return ""; }
         try {
+            if (!File.EmbedExists(path)) {
+                long sz = File.GetSize64(path);
+                if (sz < 0L || sz > Pinyin.MaxDictFileBytes) { return ""; }
+            }
             string text = File.ReadAllText(path);
             return text != null ? text : "";
         } catch (Exception _e) {

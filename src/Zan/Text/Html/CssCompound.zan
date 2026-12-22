@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Zan.Text.Html;
 
 // 一个复合选择器（"div.big[href]"）。
-public class CssCompound {
+internal class CssCompound {
     // 标签名（"" = 任意，"*" = 任意）。
     public string tag;
     // id（"" = 不限）。

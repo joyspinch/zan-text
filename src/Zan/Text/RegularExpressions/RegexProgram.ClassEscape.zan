@@ -5,7 +5,7 @@ using System.Text;
 namespace Zan.Text.RegularExpressions;
 
 // RegexProgram.ClassEscape.zan - 字符类构建器 ([...]、POSIX 类、取反) 与转义序列解析 (\x、\u、\c、简写集合)
-public partial class RegexProgram {
+internal partial class RegexProgram {
     // 类 `ci` 是否只覆盖 ASCII（定长回顾用）。
     public bool ClassIsAscii(int ci) {
         if (this.clsNeg[ci] == 1) { return false; }

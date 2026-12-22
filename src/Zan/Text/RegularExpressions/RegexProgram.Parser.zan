@@ -5,7 +5,7 @@ using System.Text;
 namespace Zan.Text.RegularExpressions;
 
 // RegexProgram.Parser.zan - 正则表达式递归下降语法分析器（序列、交替、量词、分组、环视与定长回顾校验）
-public partial class RegexProgram {
+internal partial class RegexProgram {
     // ---- 模式游标 --------------------------------------------------
 
     // 查看模式第 i 个字节，越界返回 -1。

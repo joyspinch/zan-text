@@ -8,7 +8,7 @@ namespace Zan.Text.Html;
 // 全部按**字节**处理：Zan 的 string 索引取的是 UTF-8 字节
 // （string.Length 就是字节数），所以扫描标签与转义都按字节走，
 // 非 ASCII 的多字节序列原样透传，不会被拆坏。
-public class HtmlUtil {
+internal class HtmlUtil {
     // 空白字符（空格、制表、CR、LF）。
     public static bool IsSpace(int c) {
         return c == 32 || c == 9 || c == 13 || c == 10;

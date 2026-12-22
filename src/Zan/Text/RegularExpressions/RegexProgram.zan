@@ -3,7 +3,7 @@ using System.Text;
 namespace Zan.Text.RegularExpressions;
 
 // UTF-8 码点级编译正则程序与有界回溯解释器（供 Regex 内部使用）。
-public partial class RegexProgram {
+internal partial class RegexProgram {
     public static int OpChar() { return 1; }
     public static int OpAny() { return 2; }
     public static int OpClass() { return 3; }

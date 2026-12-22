@@ -8,7 +8,7 @@ namespace Zan.Text.Html;
 // combinators[i] 是 compound[i-1] 与 compound[i] 之间的关系：
 // "descendant"（后代）、"child"（直接子）、"adjacent"（紧邻兄弟）、
 // "sibling"（任意前序兄弟）；combinators[0] 不用。
-public class CssComplex {
+internal class CssComplex {
     public List<CssCompound> compounds;
     public List<string> combinators;
     // 预解码组合符枚举：0=首段, 1=child, 2=descendant, 3=adjacent, 4=sibling。

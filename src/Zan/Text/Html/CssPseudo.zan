@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Zan.Text.Html;
 
 // 一个伪类条件。
-public struct CssPseudo {
+internal struct CssPseudo {
     // 伪类名（小写）。
     public string name;
     // 预解码伪类枚举：1=first-child, 2=last-child, 3=only-child, 4=empty, 5=root, 6=not, 7=nth-child, 8=nth-of-type。

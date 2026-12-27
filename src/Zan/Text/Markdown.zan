@@ -151,12 +151,12 @@ public class Markdown {
         return true;
     }
 
-    // 流式 HTML 转义切片 [start, end) 直接写入原生 StringBuilder（Span<byte> + StringView 零中间分配）。
+    // 流式 HTML 转义切片 [start, end) 直接写入原生 StringBuilder（NativeMemory 无边界扫描 + StringView 零中间分配）。
     private static void AppendEscapedSlice(StringBuilder sb, Span<byte> sp, nint tp, int start, int end) {
         if (start >= end) { return; }
         int last = start;
         for (int i = start; i < end; i = i + 1) {
-            int c = sp[i] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)i);
             if (c > 62) { continue; }
             string esc = null;
             if (c == 38) { esc = "&amp;"; }
@@ -210,14 +210,14 @@ public class Markdown {
         bool noCloseBracket = false;
         int noCloseParenFrom = end + 1;
         while (i < end) {
-            int c = sp[i] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)i);
             if (c > 96) {
                 i = i + 1;
                 continue;
             }
             if (c <= 62) {
                 if (c == 42) {
-                    if (i + 1 < end && (sp[i + 1] & 255) == 42) {
+                    if (i + 1 < end && NativeMemory.ReadUnaligned<byte>(tp + (nint)(i + 1)) == (byte)42) {
                         int close = noDoubleStar ? -1 : Markdown.FindDoubleByteInRange(text, sp, i + 2, end, 42);
                         if (close > i + 2) {
                             if (i > plainStart) { html.Append(new StringView(tp + (nint)plainStart, i - plainStart)); }
@@ -264,7 +264,7 @@ public class Markdown {
             }
             if (c == 92 && i + 1 < end) {
                 if (i > plainStart) { html.Append(new StringView(tp + (nint)plainStart, i - plainStart)); }
-                int nc = sp[i + 1] & 255;
+                int nc = (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)(i + 1));
                 if (nc == 38) { html.Append("&amp;"); i = i + 2; plainStart = i; }
                 else if (nc == 60) { html.Append("&lt;"); i = i + 2; plainStart = i; }
                 else if (nc == 62) { html.Append("&gt;"); i = i + 2; plainStart = i; }
@@ -285,7 +285,7 @@ public class Markdown {
                     i = i + 1;
                 }
             } else if (c == 95) {
-                if (i + 1 < end && (sp[i + 1] & 255) == 95) {
+                if (i + 1 < end && NativeMemory.ReadUnaligned<byte>(tp + (nint)(i + 1)) == (byte)95) {
                     int close = noDoubleUnder ? -1 : Markdown.FindDoubleByteInRange(text, sp, i + 2, end, 95);
                     if (close > i + 2) {
                         if (i > plainStart) { html.Append(new StringView(tp + (nint)plainStart, i - plainStart)); }
@@ -316,7 +316,7 @@ public class Markdown {
                 int labelEnd = noCloseBracket ? -1 : Markdown.FindByteInRange(text, i + 1, end, 93);
                 if (labelEnd < 0) { noCloseBracket = true; }
                 int urlEnd = -1;
-                if (labelEnd >= 0 && labelEnd + 1 < end && (sp[labelEnd + 1] & 255) == 40) {
+                if (labelEnd >= 0 && labelEnd + 1 < end && NativeMemory.ReadUnaligned<byte>(tp + (nint)(labelEnd + 1)) == (byte)40) {
                     int uFrom = labelEnd + 2;
                     if (uFrom < noCloseParenFrom) {
                         urlEnd = Markdown.FindByteInRange(text, uFrom, end, 41);
@@ -328,12 +328,12 @@ public class Markdown {
                     int us = labelEnd + 2;
                     int ue = urlEnd;
                     while (us < ue) {
-                        int uc = sp[us] & 255;
+                        int uc = (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)us);
                         if (uc != 32 && uc != 9 && uc != 13 && uc != 10) { break; }
                         us = us + 1;
                     }
                     while (ue > us) {
-                        int uc = sp[ue - 1] & 255;
+                        int uc = (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)(ue - 1));
                         if (uc != 32 && uc != 9 && uc != 13 && uc != 10) { break; }
                         ue = ue - 1;
                     }
@@ -508,16 +508,15 @@ public class Markdown {
         return Markdown.SafeUrlSlice(sp, 0, len);
     }
 
-    // HTML 转义：&lt; &gt; &amp; &quot; &#39;（Span<byte> + StringView 零中间切片分配）。
+    // HTML 转义：&lt; &gt; &amp; &quot; &#39;（NativeMemory 无边界扫描 + StringView 零中间切片分配）。
     public static string EscapeHtml(string text) {
         if (text == null) { return ""; }
         int len = text.Length;
         int last = 0;
         StringBuilder html = null;
         nint tp = (nint)text;
-        Span<byte> sp = new Span<byte>(tp, len);
         for (int i = 0; i < len; i = i + 1) {
-            int c = sp[i] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)i);
             if (c > 62) { continue; }
             string esc = null;
             if (c == 38) { esc = "&amp;"; }

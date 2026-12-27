@@ -15,7 +15,7 @@ public class Template {
         return Template.Expand(text, vars, false);
     }
 
-    // 对字符串做 HTML 转义（& < > " '），StringView 零中间子串分配。
+    // 对字符串做 HTML 转义（& < > " '），NativeMemory 无边界检查扫描 + StringView 零中间子串分配。
     public static string EscapeHtml(string s) {
         if (s == null) { return ""; }
         int len = s.Length;
@@ -23,7 +23,8 @@ public class Template {
         StringBuilder sb = null;
         nint sp = (nint)s;
         for (int i = 0; i < len; i = i + 1) {
-            int c = s[i] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
+            if (c > 62) { continue; }
             string esc = null;
             if (c == 38) { esc = "&amp;"; }
             else if (c == 60) { esc = "&lt;"; }
@@ -42,14 +43,15 @@ public class Template {
         return sb.ToString();
     }
 
-    // 流式 HTML 转义写入目标 StringBuilder（无中间 StringBuilder/string 分配）。
+    // 流式 HTML 转义写入目标 StringBuilder（无边界检查直读 + 零中间分配）。
     private static void AppendEscapedHtml(StringBuilder sb, string s) {
         if (s == null || s.Length == 0) { return; }
         int len = s.Length;
         int last = 0;
         nint sp = (nint)s;
         for (int i = 0; i < len; i = i + 1) {
-            int c = s[i] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
+            if (c > 62) { continue; }
             string esc = null;
             if (c == 38) { esc = "&amp;"; }
             else if (c == 60) { esc = "&lt;"; }
@@ -62,59 +64,149 @@ public class Template {
                 last = i + 1;
             }
         }
-        if (last < len) { sb.Append(new StringView(sp + (nint)last, len - last)); }
+        if (last == 0) { sb.Append(s); }
+        else if (last < len) { sb.Append(new StringView(sp + (nint)last, len - last)); }
     }
 
-    // 裁剪切片 [ks, ke) 首尾空白后构造键字符串（避免 Substring + Trim 双次分配）。
-    private static string TrimmedSlice(string text, int ks, int ke) {
+    // 用 SIMD memchr 直扫 "{{"，找不到返回 -1。
+    private static int FindOpenBraces(nint tp, int n, int from) {
+        int p = from;
+        while (p + 1 < n) {
+            int rel = NativeMemory.IndexOf(tp + (nint)p, n - 1 - p, (byte)123);
+            if (rel < 0) { return -1; }
+            int hit = p + rel;
+            if (NativeMemory.ReadUnaligned<byte>(tp + (nint)(hit + 1)) == (byte)123) { return hit; }
+            p = hit + 1;
+        }
+        return -1;
+    }
+
+    // 紧循环查找 "}}"（键名通常仅数字节，内联直扫免 FFI 往返），找不到返回 -1。
+    private static int FindCloseBraces2(nint tp, int n, int from) {
+        int limit = n - 1;
+        for (int p = from; p < limit; p = p + 1) {
+            if (NativeMemory.ReadUnaligned<byte>(tp + (nint)p) == (byte)125
+                && NativeMemory.ReadUnaligned<byte>(tp + (nint)(p + 1)) == (byte)125) {
+                return p;
+            }
+        }
+        return -1;
+    }
+
+    // 紧循环查找 "}}}"，找不到返回 -1。
+    private static int FindCloseBraces3(nint tp, int n, int from) {
+        int limit = n - 2;
+        for (int p = from; p < limit; p = p + 1) {
+            if (NativeMemory.ReadUnaligned<byte>(tp + (nint)p) == (byte)125
+                && NativeMemory.ReadUnaligned<byte>(tp + (nint)(p + 1)) == (byte)125
+                && NativeMemory.ReadUnaligned<byte>(tp + (nint)(p + 2)) == (byte)125) {
+                return p;
+            }
+        }
+        return -1;
+    }
+
+    // 带局部 32 槽直接映射缓存的键查找（同时缓存已转义值）：
+    // 模板重复键命中时零 Substring 分配、零 Dictionary 查找、零重复 HTML 转义。
+    private static string LookupSliceCached(
+        string text, nint tp, int ks, int ke,
+        Dictionary<string, string> vars,
+        bool wantEscaped,
+        string[] keyCache, string[] rawCache, string[] escCache) {
+        if (vars == null) { return ""; }
         while (ks < ke) {
-            int c = text[ks] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)ks);
             if (c != 32 && c != 9 && c != 10 && c != 13) { break; }
             ks = ks + 1;
         }
         while (ke > ks) {
-            int c = text[ke - 1] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)(ke - 1));
             if (c != 32 && c != 9 && c != 10 && c != 13) { break; }
             ke = ke - 1;
         }
-        return ks < ke ? text.Substring(ks, ke - ks) : "";
+        int klen = ke - ks;
+        if (klen <= 0) {
+            string ev;
+            string rv = (vars.TryGetValue("", out ev) && ev != null) ? ev : "";
+            return wantEscaped ? Template.EscapeHtml(rv) : rv;
+        }
+        int h = -2128831035;
+        unchecked {
+            for (int j = ks; j < ke; j = j + 1) {
+                h = (h ^ (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)j)) * 16777619;
+            }
+        }
+        int slot = h & 31;
+        string ck = keyCache[slot];
+        if (ck != null && ck.Length == klen) {
+            nint ckp = (nint)ck;
+            bool eq = true;
+            for (int j = 0; j < klen; j = j + 1) {
+                if (NativeMemory.ReadUnaligned<byte>(tp + (nint)(ks + j)) != NativeMemory.ReadUnaligned<byte>(ckp + (nint)j)) {
+                    eq = false;
+                    break;
+                }
+            }
+            if (eq) {
+                if (!wantEscaped) { return rawCache[slot]; }
+                string ec = escCache[slot];
+                if (ec != null) { return ec; }
+                string computed = Template.EscapeHtml(rawCache[slot]);
+                escCache[slot] = computed;
+                return computed;
+            }
+        }
+        string key = text.Substring(ks, klen);
+        string v;
+        string raw = (vars.TryGetValue(key, out v) && v != null) ? v : "";
+        keyCache[slot] = key;
+        rawCache[slot] = raw;
+        if (wantEscaped) {
+            string esc = Template.EscapeHtml(raw);
+            escCache[slot] = esc;
+            return esc;
+        }
+        if (escCache != null) { escCache[slot] = null; }
+        return raw;
     }
 
-    // 替换核心：扫描 {{key}} / {{{key}}} 占位符（键两侧空白会被裁剪）；
+    // 替换核心：SIMD memchr 扫描 {{key}} / {{{key}}} 占位符（键两侧空白会被裁剪）；
     // 占位符未闭合时在此截断并丢弃剩余文本。
     public static string Expand(string text, Dictionary<string, string> vars, bool escape) {
         if (text == null) { return ""; }
         int n = text.Length;
         if (n == 0) { return ""; }
-        int open = text.IndexOf("{{");
+        nint tp = (nint)text;
+        int open = Template.FindOpenBraces(tp, n, 0);
         if (open < 0) { return text; }
 
-        StringBuilder sb = new StringBuilder(n + 32);
-        nint tp = (nint)text;
+        StringBuilder sb = new StringBuilder(n + (n >> 1) + 64);
+        string[] keyCache = vars != null ? new string[32] : null;
+        string[] rawCache = vars != null ? new string[32] : null;
+        string[] escCache = (vars != null && escape) ? new string[32] : null;
         int i = 0;
         while (i < n) {
-            if (i > 0) { open = text.IndexOf("{{", i); }
+            if (i > 0) { open = Template.FindOpenBraces(tp, n, i); }
             if (open < 0) {
                 sb.Append(new StringView(tp + (nint)i, n - i));
                 return sb.ToString();
             }
             if (open > i) { sb.Append(new StringView(tp + (nint)i, open - i)); }
-            if (open + 2 < n && (text[open + 2] & 255) == 123) {
+            if (open + 2 < n && NativeMemory.ReadUnaligned<byte>(tp + (nint)(open + 2)) == (byte)123) {
                 // {{{key}}} 原样形式
-                int close = text.IndexOf("}}}", open + 3);
+                int close = Template.FindCloseBraces3(tp, n, open + 3);
                 if (close < 0) { return sb.ToString(); }
-                string key = Template.TrimmedSlice(text, open + 3, close);
-                string val = Template.Lookup(key, vars);
-                if (val.Length > 0) { sb.Append(val); }
+                if (vars != null) {
+                    string val = Template.LookupSliceCached(text, tp, open + 3, close, vars, false, keyCache, rawCache, escCache);
+                    if (val.Length > 0) { sb.Append(val); }
+                }
                 i = close + 3;
             } else {
-                int close = text.IndexOf("}}", open + 2);
+                int close = Template.FindCloseBraces2(tp, n, open + 2);
                 if (close < 0) { return sb.ToString(); }
-                string key = Template.TrimmedSlice(text, open + 2, close);
-                string val = Template.Lookup(key, vars);
-                if (val.Length > 0) {
-                    if (escape) { Template.AppendEscapedHtml(sb, val); }
-                    else { sb.Append(val); }
+                if (vars != null) {
+                    string val = Template.LookupSliceCached(text, tp, open + 2, close, vars, escape, keyCache, rawCache, escCache);
+                    if (val.Length > 0) { sb.Append(val); }
                 }
                 i = close + 2;
             }

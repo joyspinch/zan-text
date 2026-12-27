@@ -43,17 +43,17 @@ public class HtmlSanitizer {
         if (policy == null) { policy = HtmlSanitizer.DefaultShared(); }
         int n = url.Length;
         if (n == 0) { return true; }
-        Span<byte> ub = new Span<byte>((nint)url, n);
+        nint up = (nint)url;
         int start = 0;
         int end = n;
-        while (start < end && ub[start] <= 32) { start = start + 1; }
-        while (end > start && ub[end - 1] <= 32) { end = end - 1; }
+        while (start < end && (int)NativeMemory.ReadUnaligned<byte>(up + (nint)start) <= 32) { start = start + 1; }
+        while (end > start && (int)NativeMemory.ReadUnaligned<byte>(up + (nint)(end - 1)) <= 32) { end = end - 1; }
         if (start >= end) { return true; }
         // 快路径：在到达 ':' / '/' / '?' / '#' 之前若不含 \t/\n/\r，则免 CleanUrl 分配直接校验协议。
         int cut = -1;
         bool hasCtrl = false;
         for (int i = start; i < end; i = i + 1) {
-            int c = ub[i];
+            int c = (int)NativeMemory.ReadUnaligned<byte>(up + (nint)i);
             if (c == 9 || c == 10 || c == 13) { hasCtrl = true; break; }
             if (c == 58) { cut = i; break; }                    // ':'
             if (c == 47 || c == 63 || c == 35) { return true; } // 相对地址 '/' '?' '#'
@@ -62,24 +62,31 @@ public class HtmlSanitizer {
             if (cut <= start) { return true; }
             int slen = cut - start;
             for (int i = 0; i < slen; i = i + 1) {
-                int c = ub[start + i];
+                int c = (int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + i));
                 bool alpha = (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
                 if (i == 0) { if (!alpha) { return false; } continue; }
                 bool digit = c >= 48 && c <= 57;
                 if (!alpha && !digit && c != 43 && c != 45 && c != 46) { return false; }
             }
-            if (slen == 4 && (ub[start] | 32) == 104 && (ub[start + 1] | 32) == 116
-                && (ub[start + 2] | 32) == 116 && (ub[start + 3] | 32) == 112) {
+            if (slen == 4 && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)start) | 32) == 104
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 1)) | 32) == 116
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 2)) | 32) == 116
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 3)) | 32) == 112) {
                 return policy.allowedSchemes.Contains("http");
             }
-            if (slen == 5 && (ub[start] | 32) == 104 && (ub[start + 1] | 32) == 116
-                && (ub[start + 2] | 32) == 116 && (ub[start + 3] | 32) == 112
-                && (ub[start + 4] | 32) == 115) {
+            if (slen == 5 && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)start) | 32) == 104
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 1)) | 32) == 116
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 2)) | 32) == 116
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 3)) | 32) == 112
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 4)) | 32) == 115) {
                 return policy.allowedSchemes.Contains("https");
             }
-            if (slen == 6 && (ub[start] | 32) == 109 && (ub[start + 1] | 32) == 97
-                && (ub[start + 2] | 32) == 105 && (ub[start + 3] | 32) == 108
-                && (ub[start + 4] | 32) == 116 && (ub[start + 5] | 32) == 111) {
+            if (slen == 6 && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)start) | 32) == 109
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 1)) | 32) == 97
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 2)) | 32) == 105
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 3)) | 32) == 108
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 4)) | 32) == 116
+                && ((int)NativeMemory.ReadUnaligned<byte>(up + (nint)(start + 5)) | 32) == 111) {
                 return policy.allowedSchemes.Contains("mailto");
             }
             string scheme = HtmlPolicy.AsciiLowerSlice(url, start, slen);
@@ -88,16 +95,16 @@ public class HtmlSanitizer {
         string s = HtmlSanitizer.CleanUrl(url);
         int sn = s.Length;
         if (sn == 0) { return true; }
-        Span<byte> sb = new Span<byte>((nint)s, sn);
+        nint sp = (nint)s;
         int scut = -1;
         for (int i = 0; i < sn; i = i + 1) {
-            int c = sb[i];
+            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
             if (c == 58) { scut = i; break; }                   // ':'
             if (c == 47 || c == 63 || c == 35) { break; }       // '/' '?' '#'
         }
         if (scut <= 0) { return true; }                         // 相对地址
         for (int i = 0; i < scut; i = i + 1) {
-            int c = sb[i];
+            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
             bool alpha = (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
             bool digit = c >= 48 && c <= 57;
             if (i == 0) { if (!alpha) { return false; } continue; }
@@ -112,15 +119,15 @@ public class HtmlSanitizer {
         if (url == null) { return ""; }
         int n = url.Length;
         if (n == 0) { return ""; }
-        Span<byte> ub = new Span<byte>((nint)url, n);
+        nint up = (nint)url;
         int start = 0;
         int end = n;
-        while (start < end && ub[start] <= 32) { start = start + 1; }
-        while (end > start && ub[end - 1] <= 32) { end = end - 1; }
+        while (start < end && (int)NativeMemory.ReadUnaligned<byte>(up + (nint)start) <= 32) { start = start + 1; }
+        while (end > start && (int)NativeMemory.ReadUnaligned<byte>(up + (nint)(end - 1)) <= 32) { end = end - 1; }
         if (start >= end) { return ""; }
         int firstCtrl = -1;
         for (int i = start; i < end; i = i + 1) {
-            int c = ub[i];
+            int c = (int)NativeMemory.ReadUnaligned<byte>(up + (nint)i);
             if (c == 9 || c == 10 || c == 13) { firstCtrl = i; break; }
         }
         if (firstCtrl < 0) {
@@ -128,10 +135,9 @@ public class HtmlSanitizer {
             return url.Substring(start, end - start);
         }
         StringBuilder sb = new StringBuilder(end - start);
-        nint up = (nint)url;
         int segStart = start;
         for (int i = firstCtrl; i < end; i = i + 1) {
-            int c = ub[i];
+            int c = (int)NativeMemory.ReadUnaligned<byte>(up + (nint)i);
             if (c == 9 || c == 10 || c == 13) {
                 if (i > segStart) { sb.Append(new StringView(up + (nint)segStart, i - segStart)); }
                 segStart = i + 1;

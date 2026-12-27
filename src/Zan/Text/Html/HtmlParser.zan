@@ -87,17 +87,17 @@ public class HtmlParser {
         return doc;
     }
 
-    // 64 槽直接映射小写折叠驻留缓存：命中时零堆分配返回已有小写标签/属性名。
+    // 64 槽直接映射小写折叠驻留缓存：命中时零堆分配返回已有小写标签/属性名（NativeMemory 无边界直读）。
     string InternLower(int start, int stop) {
         int n = stop - start;
         if (n <= 0) { return ""; }
         if (n > 32) { return HtmlParser.AsciiLowerSlice(this.src, start, stop); }
-        Span<byte> buf = new Span<byte>(this.srcPtr, this.len);
+        nint sp = this.srcPtr;
         int h = -2128831035;
         bool hasUpper = false;
         unchecked {
             for (int i = start; i < stop; i = i + 1) {
-                int c = buf[i] & 255;
+                int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
                 if (c >= 65 && c <= 90) { c = c + 32; hasUpper = true; }
                 h = (h ^ c) * 16777619;
             }
@@ -105,11 +105,12 @@ public class HtmlParser {
         int slot = h & 63;
         string cached = this.nameCache[slot];
         if (cached != null && cached.Length == n) {
+            nint cp = (nint)cached;
             bool eq = true;
             for (int i = 0; i < n; i = i + 1) {
-                int c = buf[start + i] & 255;
+                int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + i));
                 if (c >= 65 && c <= 90) { c = c + 32; }
-                if (c != (cached[i] & 255)) { eq = false; break; }
+                if (c != (int)NativeMemory.ReadUnaligned<byte>(cp + (nint)i)) { eq = false; break; }
             }
             if (eq) { return cached; }
         }
@@ -118,10 +119,11 @@ public class HtmlParser {
             fresh = this.src.Substring(start, n);
         } else {
             byte[] outb = new byte[n];
+            nint op = (nint)outb;
             for (int i = 0; i < n; i = i + 1) {
-                int c = buf[start + i] & 255;
+                int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + i));
                 if (c >= 65 && c <= 90) { c = c + 32; }
-                outb[i] = (byte)c;
+                NativeMemory.WriteUnaligned<byte>(op + (nint)i, (byte)c);
             }
             fresh = outb.ToStr(0, n);
         }
@@ -131,11 +133,11 @@ public class HtmlParser {
 
     string InternPlainSlice(int start, int tlen) {
         if (tlen <= 0) { return ""; }
-        if (tlen <= 17 && (this.src[start] & 255) == 10) {
-            Span<byte> buf = new Span<byte>(this.srcPtr + (nint)start, tlen);
+        nint sp = this.srcPtr;
+        if (tlen <= 17 && NativeMemory.ReadUnaligned<byte>(sp + (nint)start) == (byte)10) {
             bool allSp = true;
             for (int i = 1; i < tlen; i = i + 1) {
-                if ((buf[i] & 255) != 32) { allSp = false; break; }
+                if (NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + i)) != (byte)32) { allSp = false; break; }
             }
             if (allSp) {
                 return HtmlParser.GetIndentCache()[tlen - 1];
@@ -146,14 +148,14 @@ public class HtmlParser {
 
     void Run() {
         nint sp = this.srcPtr;
-        Span<byte> buf = new Span<byte>(sp, this.len);
-        while (this.pos < this.len) {
-            int c = buf[this.pos] & 255;
+        int totalLen = this.len;
+        while (this.pos < totalLen) {
+            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)this.pos);
             if (c != 60) {
                 int start = this.pos;
-                int rem = this.len - (start + 1);
+                int rem = totalLen - (start + 1);
                 int lt = rem > 0 ? Buffer.IndexOf(this.src, start + 1, rem, (byte)60) : -1;
-                this.pos = lt < 0 ? this.len : lt;
+                this.pos = lt < 0 ? totalLen : lt;
                 int tlen = this.pos - start;
                 int amp = Buffer.IndexOf(this.src, start, tlen, (byte)38);
                 if (amp < 0) {
@@ -164,11 +166,13 @@ public class HtmlParser {
                 continue;
             }
             int p1 = this.pos + 1;
-            if (p1 < this.len) {
-                int c1 = buf[p1] & 255;
+            if (p1 < totalLen) {
+                int c1 = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)p1);
                 if (c1 == 47) { this.ParseEndTag(); continue; }  // "</"
                 if (c1 == 33) {  // "<!"
-                    if (this.pos + 3 < this.len && (buf[this.pos + 2] & 255) == 45 && (buf[this.pos + 3] & 255) == 45) {
+                    if (this.pos + 3 < totalLen
+                        && NativeMemory.ReadUnaligned<byte>(sp + (nint)(this.pos + 2)) == (byte)45
+                        && NativeMemory.ReadUnaligned<byte>(sp + (nint)(this.pos + 3)) == (byte)45) {
                         this.ParseComment();
                     } else {
                         this.SkipBogus();
@@ -204,10 +208,13 @@ public class HtmlParser {
 
     // 大小写不敏感地比较 src[at..] 与 needle。
     bool MatchAt(string needle, int at) {
-        if (at + needle.Length > this.len) { return false; }
-        for (int k = 0; k < needle.Length; k = k + 1) {
-            int a = this.src[at + k] & 255;
-            int b = needle[k] & 255;
+        int m = needle.Length;
+        if (at + m > this.len) { return false; }
+        nint sp = this.srcPtr;
+        nint np = (nint)needle;
+        for (int k = 0; k < m; k = k + 1) {
+            int a = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(at + k));
+            int b = (int)NativeMemory.ReadUnaligned<byte>(np + (nint)k);
             if (a >= 65 && a <= 90) { a = a + 32; }
             if (b >= 65 && b <= 90) { b = b + 32; }
             if (a != b) { return false; }
@@ -240,15 +247,22 @@ public class HtmlParser {
 
     void ParseComment() {
         int start = this.pos + 4;
+        nint sp = this.srcPtr;
         // HTML5 §13.2.5.42: 提前闭合空注释 "<!-->" 与 "<!--->"。
-        if (start < this.len && (this.src[start] & 255) == 62) {
+        if (start < this.len && NativeMemory.ReadUnaligned<byte>(sp + (nint)start) == (byte)62) {
             this.pos = start + 1;
-            if (this.deepDropDepth == 0) { this.Current().AppendChild(HtmlNode.CommentNode("")); }
+            if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy.stripComments)) {
+                this.Current().AppendChild(HtmlNode.CommentNode(""));
+            }
             return;
         }
-        if (start + 1 < this.len && (this.src[start] & 255) == 45 && (this.src[start + 1] & 255) == 62) {
+        if (start + 1 < this.len
+            && NativeMemory.ReadUnaligned<byte>(sp + (nint)start) == (byte)45
+            && NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + 1)) == (byte)62) {
             this.pos = start + 2;
-            if (this.deepDropDepth == 0) { this.Current().AppendChild(HtmlNode.CommentNode("")); }
+            if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy.stripComments)) {
+                this.Current().AppendChild(HtmlNode.CommentNode(""));
+            }
             return;
         }
         int end = -1;
@@ -257,28 +271,30 @@ public class HtmlParser {
         while (search < this.len) {
             int dd = this.src.IndexOf("--", search);
             if (dd < 0) { break; }
-            if (dd + 2 < this.len && (this.src[dd + 2] & 255) == 62) {
+            if (dd + 2 < this.len && NativeMemory.ReadUnaligned<byte>(sp + (nint)(dd + 2)) == (byte)62) {
                 end = dd;
                 closeLen = 3;
                 break;
             }
             // HTML5 §13.2.5.50: "--!>" 同样闭合注释，防浏览器与解析器注释边界差异。
-            if (dd + 3 < this.len && (this.src[dd + 2] & 255) == 33 && (this.src[dd + 3] & 255) == 62) {
+            if (dd + 3 < this.len
+                && NativeMemory.ReadUnaligned<byte>(sp + (nint)(dd + 2)) == (byte)33
+                && NativeMemory.ReadUnaligned<byte>(sp + (nint)(dd + 3)) == (byte)62) {
                 end = dd;
                 closeLen = 4;
                 break;
             }
             search = dd + 1;
         }
-        string body;
         if (end < 0) {
-            body = this.src.Substring(start, this.len - start);
             this.pos = this.len;
         } else {
-            body = this.src.Substring(start, end - start);
             this.pos = end + closeLen;
         }
-        if (this.deepDropDepth == 0) {
+        if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy.stripComments)) {
+            string body = end < 0
+                ? this.src.Substring(start, this.len - start)
+                : this.src.Substring(start, end - start);
             this.Current().AppendChild(HtmlNode.CommentNode(body));
         }
     }
@@ -294,17 +310,19 @@ public class HtmlParser {
     static string AsciiLowerSlice(string s, int start, int stop) {
         int n = stop - start;
         if (n <= 0) { return ""; }
+        nint sp = (nint)s;
         bool hasUpper = false;
         for (int i = start; i < stop; i = i + 1) {
-            int c = s[i] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
             if (c >= 65 && c <= 90) { hasUpper = true; break; }
         }
         if (!hasUpper) { return s.Substring(start, n); }
         byte[] buf = new byte[n];
+        nint bp = (nint)buf;
         for (int i = 0; i < n; i = i + 1) {
-            int c = s[start + i] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + i));
             if (c >= 65 && c <= 90) { c = c + 32; }
-            buf[i] = (byte)c;
+            NativeMemory.WriteUnaligned<byte>(bp + (nint)i, (byte)c);
         }
         return buf.ToStr(0, n);
     }
@@ -312,11 +330,12 @@ public class HtmlParser {
     void ParseEndTag() {
         int j = this.pos + 2;
         int nameStart = j;
-        Span<byte> buf = new Span<byte>(this.srcPtr, this.len);
-        while (j < this.len && HtmlUtil.IsNameChar(buf[j] & 255)) { j = j + 1; }
-        int rem = this.len - j;
+        nint sp = this.srcPtr;
+        int totalLen = this.len;
+        while (j < totalLen && HtmlUtil.IsNameChar((int)NativeMemory.ReadUnaligned<byte>(sp + (nint)j))) { j = j + 1; }
+        int rem = totalLen - j;
         int gt = rem > 0 ? Buffer.IndexOf(this.src, j, rem, (byte)62) : -1;
-        this.pos = gt < 0 ? this.len : gt + 1;
+        this.pos = gt < 0 ? totalLen : gt + 1;
         int nlen = j - nameStart;
         if (nlen <= 0) { return; }
         if (this.deepDropDepth > 0) {
@@ -340,11 +359,12 @@ public class HtmlParser {
         if (cnt > 1) {
             string topTag = this.open[cnt - 1].tag;
             if (topTag.Length == nlen) {
+                nint tp = (nint)topTag;
                 bool eq = true;
                 for (int i = 0; i < nlen; i = i + 1) {
-                    int c = buf[nameStart + i] & 255;
+                    int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(nameStart + i));
                     if (c >= 65 && c <= 90) { c = c + 32; }
-                    if (c != (topTag[i] & 255)) { eq = false; break; }
+                    if (c != (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)i)) { eq = false; break; }
                 }
                 if (eq) {
                     this.open.RemoveAt(cnt - 1);
@@ -359,30 +379,35 @@ public class HtmlParser {
     void ParseStartTag() {
         int j = this.pos + 1;
         int nameStart = j;
-        Span<byte> buf = new Span<byte>(this.srcPtr, this.len);
-        while (j < this.len && HtmlUtil.IsNameChar(buf[j] & 255)) { j = j + 1; }
+        nint srcp = this.srcPtr;
+        int totalLen = this.len;
+        while (j < totalLen && HtmlUtil.IsNameChar((int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)j))) { j = j + 1; }
         string name = this.InternLower(nameStart, j);
         HtmlNode node = HtmlNode.Element(name);
         bool keepAttrs = true;
+        bool tagAllowed = false;
+        bool dropContent = false;
         HtmlPolicy sp = this.sanitizePolicy;
         if (sp != null) {
-            if (!sp.TagAllowed(name)) {
-                keepAttrs = !sp.stripDisallowedTags && !sp.dropContentTags.Contains(name);
+            tagAllowed = sp.TagAllowed(name);
+            if (!tagAllowed) {
+                dropContent = sp.dropContentTags.Contains(name);
+                keepAttrs = !sp.stripDisallowedTags && !dropContent;
             } else if (sp.allowedAttributes.Count() == 0
                 && (sp.tagAttributes.Count == 0 || !sp.tagAttributes.ContainsKey(name))) {
                 keepAttrs = false;
             }
         }
 
-        while (j < this.len) {
-            while (j < this.len && HtmlUtil.IsSpace(buf[j] & 255)) { j = j + 1; }
-            if (j >= this.len) { break; }
-            int c = buf[j] & 255;
+        while (j < totalLen) {
+            while (j < totalLen && HtmlUtil.IsSpace((int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)j))) { j = j + 1; }
+            if (j >= totalLen) { break; }
+            int c = (int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)j);
             if (c == 62) { j = j + 1; break; }                                   // '>'
-            if (c == 47 && j + 1 < this.len && (buf[j + 1] & 255) == 62) { j = j + 2; break; }  // '/>'
+            if (c == 47 && j + 1 < totalLen && NativeMemory.ReadUnaligned<byte>(srcp + (nint)(j + 1)) == (byte)62) { j = j + 2; break; }  // '/>'
             int attrStart = j;
-            while (j < this.len) {
-                int cc = buf[j] & 255;
+            while (j < totalLen) {
+                int cc = (int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)j);
                 if (HtmlUtil.IsSpace(cc) || cc == 61 || cc == 62 || cc == 34 || cc == 39 || cc == 60) { break; }
                 j = j + 1;
             }
@@ -391,24 +416,24 @@ public class HtmlParser {
             int vs = 0;
             int ve = 0;
             int k = j;
-            while (k < this.len && HtmlUtil.IsSpace(buf[k] & 255)) { k = k + 1; }
-            if (k < this.len && (buf[k] & 255) == 61) {
+            while (k < totalLen && HtmlUtil.IsSpace((int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)k))) { k = k + 1; }
+            if (k < totalLen && NativeMemory.ReadUnaligned<byte>(srcp + (nint)k) == (byte)61) {
                 k = k + 1;
-                while (k < this.len && HtmlUtil.IsSpace(buf[k] & 255)) { k = k + 1; }
-                if (k < this.len) {
-                    int q = buf[k] & 255;
+                while (k < totalLen && HtmlUtil.IsSpace((int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)k))) { k = k + 1; }
+                if (k < totalLen) {
+                    int q = (int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)k);
                     if (q == 34 || q == 39) {
                         k = k + 1;
                         vs = k;
-                        int rem = this.len - k;
+                        int rem = totalLen - k;
                         int qe = rem > 0 ? Buffer.IndexOf(this.src, k, rem, (byte)q) : -1;
-                        k = qe < 0 ? this.len : qe;
+                        k = qe < 0 ? totalLen : qe;
                         ve = k;
-                        if (k < this.len) { k = k + 1; }
+                        if (k < totalLen) { k = k + 1; }
                     } else {
                         vs = k;
-                        while (k < this.len) {
-                            int cc = buf[k] & 255;
+                        while (k < totalLen) {
+                            int cc = (int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)k);
                             if (HtmlUtil.IsSpace(cc) || cc == 62) { break; }
                             k = k + 1;
                         }
@@ -419,6 +444,8 @@ public class HtmlParser {
             }
             if (!keepAttrs) { continue; }
             string attrName = this.InternLower(attrStart, attrEnd);
+            // 消毒模式：被策略丢弃的属性直接跳过，免去 attrsMap 字典与属性值字符串分配。
+            if (sp != null && tagAllowed && !sp.AttributeAllowed(name, attrName)) { continue; }
             // HTML 规则：同名属性取第一个。
             // 首个属性免 ContainsKey 二次哈希；同时维护 class/id 热属性缓存。
             Dictionary<string, string> am = node.attrsMap;
@@ -450,7 +477,7 @@ public class HtmlParser {
 
         if (this.deepDropDepth > 0) {
             if (HtmlUtil.IsRawTextTag(name) || HtmlUtil.IsEscapableRawTextTag(name)) {
-                this.ReadRawText(node, name);
+                this.ReadRawText(node, name, true);
                 return;
             }
             if (!HtmlUtil.IsVoidTag(name) && name == this.deepDropTag) {
@@ -460,10 +487,9 @@ public class HtmlParser {
         }
 
         this.ApplyImpliedEndTags(name);
-        if (this.open.Count >= HtmlParser.MaxNestingDepth
-            && sp != null && !sp.TagAllowed(name) && sp.dropContentTags.Contains(name)) {
+        if (this.open.Count >= HtmlParser.MaxNestingDepth && dropContent) {
             if (HtmlUtil.IsRawTextTag(name) || HtmlUtil.IsEscapableRawTextTag(name)) {
-                this.ReadRawText(node, name);
+                this.ReadRawText(node, name, true);
                 return;
             }
             if (!HtmlUtil.IsVoidTag(name)) {
@@ -475,7 +501,7 @@ public class HtmlParser {
         this.Current().AppendChild(node);
         if (HtmlUtil.IsVoidTag(name)) { return; }
         if (HtmlUtil.IsRawTextTag(name) || HtmlUtil.IsEscapableRawTextTag(name)) {
-            this.ReadRawText(node, name);
+            this.ReadRawText(node, name, dropContent);
             return;
         }
         if (this.open.Count < HtmlParser.MaxNestingDepth) {
@@ -484,7 +510,7 @@ public class HtmlParser {
     }
 
     // 原始文本元素的内容：到对应的结束标签为止（HTML5 §13.2.5.13 要求结束标签名后紧跟空白、'/' 或 '>'）。
-    void ReadRawText(HtmlNode node, string name) {
+    void ReadRawText(HtmlNode node, string name, bool skipBody) {
         string closeTag = "</" + name;
         int rawStart = this.pos;
         int searchFrom = this.pos;
@@ -497,7 +523,7 @@ public class HtmlParser {
                 at = cand;
                 break;
             }
-            int dc = this.src[after] & 255;
+            int dc = (int)NativeMemory.ReadUnaligned<byte>(this.srcPtr + (nint)after);
             if (dc == 62 || dc == 47 || HtmlUtil.IsSpace(dc)) {
                 at = cand;
                 break;
@@ -512,7 +538,7 @@ public class HtmlParser {
             rawEnd = at;
             this.pos = at;
         }
-        if (rawEnd > rawStart) {
+        if (!skipBody && rawEnd > rawStart) {
             string text = HtmlUtil.IsEscapableRawTextTag(name)
                 ? HtmlUtil.DecodeEntitiesSlice(this.src, rawStart, rawEnd - rawStart)
                 : this.src.Substring(rawStart, rawEnd - rawStart);

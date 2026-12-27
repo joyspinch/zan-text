@@ -133,7 +133,6 @@ public class Regex {
         int reqB = p.reqByte;
         if (sk == 4) {
             // C+ R 锚定反向预过滤：SIMD memchr 直跳 R，再反扫连续 C 起点（严格保最左匹配语义）
-            Span<byte> buf4 = new Span<byte>(ptr, len);
             long mlo = p.startMaskLo;
             long mhi = p.startMaskHi;
             int search = start + 1;
@@ -142,7 +141,7 @@ public class Regex {
                 if (hit < 0) { return -1; }
                 int rStart = hit;
                 while (rStart > start) {
-                    int b = buf4[rStart - 1] & 255;
+                    int b = (int)NativeMemory.ReadUnaligned<byte>(ptr + (nint)(rStart - 1));
                     if (b >= 128) { break; }
                     long m = b < 64 ? mlo : mhi;
                     if ((m & (1L << (b & 63))) == 0L) { break; }
@@ -190,14 +189,13 @@ public class Regex {
             return -1;
         }
         if (sk == 3) {
-            // 起始字符类 128 位 ASCII 位图快跳：Span 零 ARC 直读
-            Span<byte> buf3 = new Span<byte>(ptr, len);
+            // 起始字符类 128 位 ASCII 位图快跳：NativeMemory 无边界直读
             long mlo = p.startMaskLo;
             long mhi = p.startMaskHi;
             bool allowNonAscii = p.startAllowsNonAscii;
             int at = start;
             while (at < len) {
-                int b = buf3[at] & 255;
+                int b = (int)NativeMemory.ReadUnaligned<byte>(ptr + (nint)at);
                 if (b < 128) {
                     long mask = b < 64 ? mlo : mhi;
                     if ((mask & (1L << (b & 63))) == 0L) {
@@ -628,20 +626,32 @@ public class Regex {
     }
 
     // 在每个匹配处分割 `input`。空匹配会被跳过，
-    // 因此能匹配空串的模式不会让结果爆炸。
+    // 因此能匹配空串的模式不会让结果爆炸（复用 RegexRun，零 Match 对象与 caps 拷贝分配）。
     public List<string> Split(string input) {
         List<string> parts = new List<string>();
         if (input == null) { return parts; }
-        List<Match> all = this.Matches(input);
+        int len = input.Length;
+        int groups = this.prog.GroupCount();
+        RegexRun run = RegexRun.Create(input, len, groups * 2, this.prog.MarkCount());
+        int[] caps = run.caps;
+        nint inPtr = run.inputPtr;
+        int partStart = 0;
         int at = 0;
-        for (int i = 0; i < all.Count; i = i + 1) {
-            Match m = all[i];
-            if (m.Length() > 0) {
-                parts.Add(input.Substring(at, m.Index() - at));
-                at = m.Index() + m.Length();
+        while (at <= len) {
+            int rc = this.ScanFromStr(input, len, at, run);
+            if (rc == -2) { this.Overflow(at); }
+            if (rc < 0) { break; }
+            int mStart = caps[0];
+            int mEnd = caps[1];
+            if (mEnd > mStart) {
+                parts.Add(input.Substring(partStart, mStart - partStart));
+                partStart = mEnd;
+                at = mEnd;
+            } else {
+                at = mEnd + RegexProgram.StepWidth(inPtr, len, mEnd);
             }
         }
-        parts.Add(input.Substring(at, input.Length - at));
+        parts.Add(input.Substring(partStart, len - partStart));
         return parts;
     }
 

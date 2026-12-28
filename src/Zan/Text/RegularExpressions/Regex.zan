@@ -129,6 +129,7 @@ public class Regex {
     public int ScanFromStr(string input, int len, int start, RegexRun run) {
         RegexProgram p = this.prog;
         nint ptr = run.inputPtr;
+        ReadOnlySpan<byte> inp = new ReadOnlySpan<byte>(ptr, len);
         int sk = p.startKind;
         int reqB = p.reqByte;
         if (sk == 4) {
@@ -141,7 +142,7 @@ public class Regex {
                 if (hit < 0) { return -1; }
                 int rStart = hit;
                 while (rStart > start) {
-                    int b = (int)NativeMemory.ReadUnaligned<byte>(ptr + (nint)(rStart - 1));
+                    int b = (int)inp[rStart - 1];
                     if (b >= 128) { break; }
                     long m = b < 64 ? mlo : mhi;
                     if ((m & (1L << (b & 63))) == 0L) { break; }
@@ -189,13 +190,13 @@ public class Regex {
             return -1;
         }
         if (sk == 3) {
-            // 起始字符类 128 位 ASCII 位图快跳：NativeMemory 无边界直读
+            // 起始字符类 128 位 ASCII 位图快跳
             long mlo = p.startMaskLo;
             long mhi = p.startMaskHi;
             bool allowNonAscii = p.startAllowsNonAscii;
             int at = start;
             while (at < len) {
-                int b = (int)NativeMemory.ReadUnaligned<byte>(ptr + (nint)at);
+                int b = (int)inp[at];
                 if (b < 128) {
                     long mask = b < 64 ? mlo : mhi;
                     if ((mask & (1L << (b & 63))) == 0L) {

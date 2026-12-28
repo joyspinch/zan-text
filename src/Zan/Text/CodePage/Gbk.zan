@@ -144,27 +144,28 @@ public class Gbk {
         if ((long)n * 3L > 2147483591L) {
             throw new ArgumentException("GBK input exceeds maximum decodable length");
         }
-        byte[] outBuf = new byte[n * 3];
-        nint srcPtr = (nint)data;
-        nint dstPtr = (nint)outBuf;
-        nint csPtr = (nint)csArr;
-        nint tcPtr = (nint)tcArr;
+        int outCap = n * 3;
+        byte[] outBuf = new byte[outCap];
+        ReadOnlySpan<byte> src = new ReadOnlySpan<byte>((nint)data, n);
+        Span<byte> dst = new Span<byte>((nint)outBuf, outCap);
+        ReadOnlySpan<int> cs = new ReadOnlySpan<int>((nint)csArr, csArr.Length);
+        ReadOnlySpan<int> tc = new ReadOnlySpan<int>((nint)tcArr, tcArr.Length);
         int di = 0;
         int i = 0;
         while (i < n) {
-            int b0 = (int)NativeMemory.ReadUnaligned<byte>(srcPtr + (nint)i);
+            int b0 = (int)src[i];
             if (b0 < 0x80) {
                 while (i + 8 <= n) {
-                    ulong w = NativeMemory.ReadUnaligned<ulong>(srcPtr + (nint)i);
+                    ulong w = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(src.Slice(i, 8));
                     if ((w & 0x8080808080808080UL) != 0UL) { break; }
-                    NativeMemory.WriteUnaligned<ulong>(dstPtr + (nint)di, w);
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(dst.Slice(di, 8), w);
                     i = i + 8;
                     di = di + 8;
                 }
                 while (i < n) {
-                    int bx = (int)NativeMemory.ReadUnaligned<byte>(srcPtr + (nint)i);
+                    int bx = (int)src[i];
                     if (bx >= 0x80) { break; }
-                    NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)di, (byte)bx);
+                    dst[di] = (byte)bx;
                     di = di + 1;
                     i = i + 1;
                 }
@@ -181,14 +182,14 @@ public class Gbk {
                 bad = true;
                 badKind = 2;
             } else {
-                b1 = (int)NativeMemory.ReadUnaligned<byte>(srcPtr + (nint)(i + 1));
-                int col = NativeMemory.ReadUnaligned<int>(tcPtr + (nint)(b1 * 4));
+                b1 = (int)src[i + 1];
+                int col = tc[b1];
                 if (col < 0) {
                     bad = true;
                     badKind = 3;
                 } else {
                     int slot = (b0 - 0x80) * trailCnt + col;
-                    cp = NativeMemory.ReadUnaligned<int>(csPtr + (nint)(slot * 4));
+                    cp = cs[slot];
                     if (cp == GbkTable.Unmapped) {
                         bad = true;
                         badKind = 4;
@@ -205,31 +206,31 @@ public class Gbk {
                     throw new Exception("GBK 非法字节序列（偏移 " +
                         Convert.ToString(i) + "）：" + why);
                 }
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)di, (byte)239);      // 0xEF
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)(di + 1), (byte)191); // 0xBF
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)(di + 2), (byte)189); // 0xBD (U+FFFD)
+                dst[di] = (byte)239;      // 0xEF
+                dst[di + 1] = (byte)191;  // 0xBF
+                dst[di + 2] = (byte)189;  // 0xBD (U+FFFD)
                 di = di + 3;
                 i = i + 1;
                 continue;
             }
             // GBK 中文字符 99%+ 落在 U+0800..U+FFFF（3 字节 UTF-8），最热分支置顶。
             if (cp >= 0x800 && cp < 0x10000) {
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)di, (byte)(224 | (cp >> 12)));
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)(di + 1), (byte)(128 | ((cp >> 6) & 63)));
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)(di + 2), (byte)(128 | (cp & 63)));
+                dst[di] = (byte)(224 | (cp >> 12));
+                dst[di + 1] = (byte)(128 | ((cp >> 6) & 63));
+                dst[di + 2] = (byte)(128 | (cp & 63));
                 di = di + 3;
             } else if (cp < 0x80) {
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)di, (byte)cp);
+                dst[di] = (byte)cp;
                 di = di + 1;
             } else if (cp < 0x800) {
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)di, (byte)(192 | (cp >> 6)));
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)(di + 1), (byte)(128 | (cp & 63)));
+                dst[di] = (byte)(192 | (cp >> 6));
+                dst[di + 1] = (byte)(128 | (cp & 63));
                 di = di + 2;
             } else {
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)di, (byte)(240 | (cp >> 18)));
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)(di + 1), (byte)(128 | ((cp >> 12) & 63)));
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)(di + 2), (byte)(128 | ((cp >> 6) & 63)));
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)(di + 3), (byte)(128 | (cp & 63)));
+                dst[di] = (byte)(240 | (cp >> 18));
+                dst[di + 1] = (byte)(128 | ((cp >> 12) & 63));
+                dst[di + 2] = (byte)(128 | ((cp >> 6) & 63));
+                dst[di + 3] = (byte)(128 | (cp & 63));
                 di = di + 4;
             }
             i = i + 2;
@@ -266,25 +267,25 @@ public class Gbk {
         int[] bmpArr = Gbk.ReverseBmp();
         // UTF-8 转 GBK 输出字节数恒 <= 输入字节数 n
         byte[] outBuf = new byte[n];
-        nint srcPtr = (nint)text;
-        nint dstPtr = (nint)outBuf;
-        nint bmpPtr = (nint)bmpArr;
+        ReadOnlySpan<byte> src = new ReadOnlySpan<byte>((nint)text, n);
+        Span<byte> dst = new Span<byte>((nint)outBuf, n);
+        ReadOnlySpan<int> bmp = new ReadOnlySpan<int>((nint)bmpArr, bmpArr.Length);
         int di = 0;
         int bi = 0;
         while (bi < n) {
-            int b0 = (int)NativeMemory.ReadUnaligned<byte>(srcPtr + (nint)bi);
+            int b0 = (int)src[bi];
             if (b0 < 0x80) {
                 while (bi + 8 <= n) {
-                    ulong w = NativeMemory.ReadUnaligned<ulong>(srcPtr + (nint)bi);
+                    ulong w = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(src.Slice(bi, 8));
                     if ((w & 0x8080808080808080UL) != 0UL) { break; }
-                    NativeMemory.WriteUnaligned<ulong>(dstPtr + (nint)di, w);
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(dst.Slice(di, 8), w);
                     bi = bi + 8;
                     di = di + 8;
                 }
                 while (bi < n) {
-                    int bx = (int)NativeMemory.ReadUnaligned<byte>(srcPtr + (nint)bi);
+                    int bx = (int)src[bi];
                     if (bx >= 0x80) { break; }
-                    NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)di, (byte)bx);
+                    dst[di] = (byte)bx;
                     di = di + 1;
                     bi = bi + 1;
                 }
@@ -294,8 +295,8 @@ public class Gbk {
             int used = 0;
             // 内联 3 字节 UTF-8（0xE0..0xEF，覆盖全部中文 BMP 字符）与 2 字节 UTF-8，避免逐字符函数调用。
             if (b0 >= 0xE0 && b0 <= 0xEF && bi + 2 < n) {
-                int b1 = (int)NativeMemory.ReadUnaligned<byte>(srcPtr + (nint)(bi + 1));
-                int b2 = (int)NativeMemory.ReadUnaligned<byte>(srcPtr + (nint)(bi + 2));
+                int b1 = (int)src[bi + 1];
+                int b2 = (int)src[bi + 2];
                 if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80) {
                     int c3 = ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F);
                     if (c3 >= 0x800 && (c3 < 0xD800 || c3 > 0xDFFF)) {
@@ -304,7 +305,7 @@ public class Gbk {
                     }
                 }
             } else if (b0 >= 0xC2 && b0 <= 0xDF && bi + 1 < n) {
-                int b1 = (int)NativeMemory.ReadUnaligned<byte>(srcPtr + (nint)(bi + 1));
+                int b1 = (int)src[bi + 1];
                 if ((b1 & 0xC0) == 0x80) {
                     cp = ((b0 & 0x1F) << 6) | (b1 & 0x3F);
                     used = 2;
@@ -319,14 +320,14 @@ public class Gbk {
             bi = bi + used;
             int packed = -1;
             if (cp >= 0 && cp < 65536) {
-                packed = NativeMemory.ReadUnaligned<int>(bmpPtr + (nint)(cp * 4));
+                packed = bmp[cp];
             } else if (Gbk.reverseSupp != null) {
                 int sp;
                 if (Gbk.reverseSupp.TryGetValue(cp, out sp)) { packed = sp; }
             }
             if (packed >= 0) {
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)di, (byte)(packed >> 8));
-                NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)(di + 1), (byte)(packed & 255));
+                dst[di] = (byte)(packed >> 8);
+                dst[di + 1] = (byte)(packed & 255);
                 di = di + 2;
                 continue;
             }
@@ -335,12 +336,12 @@ public class Gbk {
                     Encoding.Utf8FromCodePoint(cp) + "（偏移 " +
                     Convert.ToString(bi - used) + "）");
             }
-            NativeMemory.WriteUnaligned<byte>(dstPtr + (nint)di, (byte)63);
+            dst[di] = (byte)63;
             di = di + 1;
         }
         if (di == n) { return outBuf; }
         byte[] res = new byte[di];
-        if (di > 0) { NativeMemory.Copy((nint)res, dstPtr, di); }
+        if (di > 0) { Buffer.BlockCopy(outBuf, 0, res, 0, di); }
         return res;
     }
 

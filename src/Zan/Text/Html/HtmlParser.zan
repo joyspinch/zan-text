@@ -87,17 +87,17 @@ public class HtmlParser {
         return doc;
     }
 
-    // 64 槽直接映射小写折叠驻留缓存：命中时零堆分配返回已有小写标签/属性名（NativeMemory 无边界直读）。
+    // 64 槽直接映射小写折叠驻留缓存：命中时零堆分配返回已有小写标签/属性名。
     string InternLower(int start, int stop) {
         int n = stop - start;
         if (n <= 0) { return ""; }
         if (n > 32) { return HtmlParser.AsciiLowerSlice(this.src, start, stop); }
-        nint sp = this.srcPtr;
+        ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>(this.srcPtr, this.len);
         int h = -2128831035;
         bool hasUpper = false;
         unchecked {
             for (int i = start; i < stop; i = i + 1) {
-                int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
+                int c = (int)ss[i];
                 if (c >= 65 && c <= 90) { c = c + 32; hasUpper = true; }
                 h = (h ^ c) * 16777619;
             }
@@ -105,12 +105,12 @@ public class HtmlParser {
         int slot = h & 63;
         string cached = this.nameCache[slot];
         if (cached != null && cached.Length == n) {
-            nint cp = (nint)cached;
+            ReadOnlySpan<byte> cs = new ReadOnlySpan<byte>((nint)cached, n);
             bool eq = true;
             for (int i = 0; i < n; i = i + 1) {
-                int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + i));
+                int c = (int)ss[start + i];
                 if (c >= 65 && c <= 90) { c = c + 32; }
-                if (c != (int)NativeMemory.ReadUnaligned<byte>(cp + (nint)i)) { eq = false; break; }
+                if (c != (int)cs[i]) { eq = false; break; }
             }
             if (eq) { return cached; }
         }
@@ -119,11 +119,11 @@ public class HtmlParser {
             fresh = this.src.Substring(start, n);
         } else {
             byte[] outb = new byte[n];
-            nint op = (nint)outb;
+            Span<byte> os = new Span<byte>((nint)outb, n);
             for (int i = 0; i < n; i = i + 1) {
-                int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + i));
+                int c = (int)ss[start + i];
                 if (c >= 65 && c <= 90) { c = c + 32; }
-                NativeMemory.WriteUnaligned<byte>(op + (nint)i, (byte)c);
+                os[i] = (byte)c;
             }
             fresh = outb.ToStr(0, n);
         }
@@ -133,11 +133,11 @@ public class HtmlParser {
 
     string InternPlainSlice(int start, int tlen) {
         if (tlen <= 0) { return ""; }
-        nint sp = this.srcPtr;
-        if (tlen <= 17 && NativeMemory.ReadUnaligned<byte>(sp + (nint)start) == (byte)10) {
+        ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>(this.srcPtr, this.len);
+        if (tlen <= 17 && ss[start] == (byte)10) {
             bool allSp = true;
             for (int i = 1; i < tlen; i = i + 1) {
-                if (NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + i)) != (byte)32) { allSp = false; break; }
+                if (ss[start + i] != (byte)32) { allSp = false; break; }
             }
             if (allSp) {
                 return HtmlParser.GetIndentCache()[tlen - 1];
@@ -147,10 +147,10 @@ public class HtmlParser {
     }
 
     void Run() {
-        nint sp = this.srcPtr;
         int totalLen = this.len;
+        ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>(this.srcPtr, totalLen);
         while (this.pos < totalLen) {
-            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)this.pos);
+            int c = (int)ss[this.pos];
             if (c != 60) {
                 int start = this.pos;
                 int rem = totalLen - (start + 1);
@@ -167,12 +167,12 @@ public class HtmlParser {
             }
             int p1 = this.pos + 1;
             if (p1 < totalLen) {
-                int c1 = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)p1);
+                int c1 = (int)ss[p1];
                 if (c1 == 47) { this.ParseEndTag(); continue; }  // "</"
                 if (c1 == 33) {  // "<!"
                     if (this.pos + 3 < totalLen
-                        && NativeMemory.ReadUnaligned<byte>(sp + (nint)(this.pos + 2)) == (byte)45
-                        && NativeMemory.ReadUnaligned<byte>(sp + (nint)(this.pos + 3)) == (byte)45) {
+                        && ss[this.pos + 2] == (byte)45
+                        && ss[this.pos + 3] == (byte)45) {
                         this.ParseComment();
                     } else {
                         this.SkipBogus();
@@ -210,11 +210,11 @@ public class HtmlParser {
     bool MatchAt(string needle, int at) {
         int m = needle.Length;
         if (at + m > this.len) { return false; }
-        nint sp = this.srcPtr;
-        nint np = (nint)needle;
+        ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>(this.srcPtr, this.len);
+        ReadOnlySpan<byte> ns = new ReadOnlySpan<byte>((nint)needle, m);
         for (int k = 0; k < m; k = k + 1) {
-            int a = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(at + k));
-            int b = (int)NativeMemory.ReadUnaligned<byte>(np + (nint)k);
+            int a = (int)ss[at + k];
+            int b = (int)ns[k];
             if (a >= 65 && a <= 90) { a = a + 32; }
             if (b >= 65 && b <= 90) { b = b + 32; }
             if (a != b) { return false; }
@@ -247,9 +247,9 @@ public class HtmlParser {
 
     void ParseComment() {
         int start = this.pos + 4;
-        nint sp = this.srcPtr;
+        ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>(this.srcPtr, this.len);
         // HTML5 §13.2.5.42: 提前闭合空注释 "<!-->" 与 "<!--->"。
-        if (start < this.len && NativeMemory.ReadUnaligned<byte>(sp + (nint)start) == (byte)62) {
+        if (start < this.len && ss[start] == (byte)62) {
             this.pos = start + 1;
             if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy.stripComments)) {
                 this.Current().AppendChild(HtmlNode.CommentNode(""));
@@ -257,8 +257,8 @@ public class HtmlParser {
             return;
         }
         if (start + 1 < this.len
-            && NativeMemory.ReadUnaligned<byte>(sp + (nint)start) == (byte)45
-            && NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + 1)) == (byte)62) {
+            && ss[start] == (byte)45
+            && ss[start + 1] == (byte)62) {
             this.pos = start + 2;
             if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy.stripComments)) {
                 this.Current().AppendChild(HtmlNode.CommentNode(""));
@@ -271,15 +271,15 @@ public class HtmlParser {
         while (search < this.len) {
             int dd = this.src.IndexOf("--", search);
             if (dd < 0) { break; }
-            if (dd + 2 < this.len && NativeMemory.ReadUnaligned<byte>(sp + (nint)(dd + 2)) == (byte)62) {
+            if (dd + 2 < this.len && ss[dd + 2] == (byte)62) {
                 end = dd;
                 closeLen = 3;
                 break;
             }
             // HTML5 §13.2.5.50: "--!>" 同样闭合注释，防浏览器与解析器注释边界差异。
             if (dd + 3 < this.len
-                && NativeMemory.ReadUnaligned<byte>(sp + (nint)(dd + 2)) == (byte)33
-                && NativeMemory.ReadUnaligned<byte>(sp + (nint)(dd + 3)) == (byte)62) {
+                && ss[dd + 2] == (byte)33
+                && ss[dd + 3] == (byte)62) {
                 end = dd;
                 closeLen = 4;
                 break;
@@ -310,19 +310,19 @@ public class HtmlParser {
     static string AsciiLowerSlice(string s, int start, int stop) {
         int n = stop - start;
         if (n <= 0) { return ""; }
-        nint sp = (nint)s;
+        ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>((nint)s, s.Length);
         bool hasUpper = false;
         for (int i = start; i < stop; i = i + 1) {
-            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
+            int c = (int)ss[i];
             if (c >= 65 && c <= 90) { hasUpper = true; break; }
         }
         if (!hasUpper) { return s.Substring(start, n); }
         byte[] buf = new byte[n];
-        nint bp = (nint)buf;
+        Span<byte> bs = new Span<byte>((nint)buf, n);
         for (int i = 0; i < n; i = i + 1) {
-            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(start + i));
+            int c = (int)ss[start + i];
             if (c >= 65 && c <= 90) { c = c + 32; }
-            NativeMemory.WriteUnaligned<byte>(bp + (nint)i, (byte)c);
+            bs[i] = (byte)c;
         }
         return buf.ToStr(0, n);
     }
@@ -330,9 +330,9 @@ public class HtmlParser {
     void ParseEndTag() {
         int j = this.pos + 2;
         int nameStart = j;
-        nint sp = this.srcPtr;
         int totalLen = this.len;
-        while (j < totalLen && HtmlUtil.IsNameChar((int)NativeMemory.ReadUnaligned<byte>(sp + (nint)j))) { j = j + 1; }
+        ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>(this.srcPtr, totalLen);
+        while (j < totalLen && HtmlUtil.IsNameChar((int)ss[j])) { j = j + 1; }
         int rem = totalLen - j;
         int gt = rem > 0 ? Buffer.IndexOf(this.src, j, rem, (byte)62) : -1;
         this.pos = gt < 0 ? totalLen : gt + 1;
@@ -359,12 +359,12 @@ public class HtmlParser {
         if (cnt > 1) {
             string topTag = this.open[cnt - 1].tag;
             if (topTag.Length == nlen) {
-                nint tp = (nint)topTag;
+                ReadOnlySpan<byte> ts = new ReadOnlySpan<byte>((nint)topTag, nlen);
                 bool eq = true;
                 for (int i = 0; i < nlen; i = i + 1) {
-                    int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)(nameStart + i));
+                    int c = (int)ss[nameStart + i];
                     if (c >= 65 && c <= 90) { c = c + 32; }
-                    if (c != (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)i)) { eq = false; break; }
+                    if (c != (int)ts[i]) { eq = false; break; }
                 }
                 if (eq) {
                     this.open.RemoveAt(cnt - 1);
@@ -379,9 +379,9 @@ public class HtmlParser {
     void ParseStartTag() {
         int j = this.pos + 1;
         int nameStart = j;
-        nint srcp = this.srcPtr;
         int totalLen = this.len;
-        while (j < totalLen && HtmlUtil.IsNameChar((int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)j))) { j = j + 1; }
+        ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>(this.srcPtr, totalLen);
+        while (j < totalLen && HtmlUtil.IsNameChar((int)ss[j])) { j = j + 1; }
         string name = this.InternLower(nameStart, j);
         HtmlNode node = HtmlNode.Element(name);
         bool keepAttrs = true;
@@ -400,14 +400,14 @@ public class HtmlParser {
         }
 
         while (j < totalLen) {
-            while (j < totalLen && HtmlUtil.IsSpace((int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)j))) { j = j + 1; }
+            while (j < totalLen && HtmlUtil.IsSpace((int)ss[j])) { j = j + 1; }
             if (j >= totalLen) { break; }
-            int c = (int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)j);
+            int c = (int)ss[j];
             if (c == 62) { j = j + 1; break; }                                   // '>'
-            if (c == 47 && j + 1 < totalLen && NativeMemory.ReadUnaligned<byte>(srcp + (nint)(j + 1)) == (byte)62) { j = j + 2; break; }  // '/>'
+            if (c == 47 && j + 1 < totalLen && ss[j + 1] == (byte)62) { j = j + 2; break; }  // '/>'
             int attrStart = j;
             while (j < totalLen) {
-                int cc = (int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)j);
+                int cc = (int)ss[j];
                 if (HtmlUtil.IsSpace(cc) || cc == 61 || cc == 62 || cc == 34 || cc == 39 || cc == 60) { break; }
                 j = j + 1;
             }
@@ -416,12 +416,12 @@ public class HtmlParser {
             int vs = 0;
             int ve = 0;
             int k = j;
-            while (k < totalLen && HtmlUtil.IsSpace((int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)k))) { k = k + 1; }
-            if (k < totalLen && NativeMemory.ReadUnaligned<byte>(srcp + (nint)k) == (byte)61) {
+            while (k < totalLen && HtmlUtil.IsSpace((int)ss[k])) { k = k + 1; }
+            if (k < totalLen && ss[k] == (byte)61) {
                 k = k + 1;
-                while (k < totalLen && HtmlUtil.IsSpace((int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)k))) { k = k + 1; }
+                while (k < totalLen && HtmlUtil.IsSpace((int)ss[k])) { k = k + 1; }
                 if (k < totalLen) {
-                    int q = (int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)k);
+                    int q = (int)ss[k];
                     if (q == 34 || q == 39) {
                         k = k + 1;
                         vs = k;
@@ -433,7 +433,7 @@ public class HtmlParser {
                     } else {
                         vs = k;
                         while (k < totalLen) {
-                            int cc = (int)NativeMemory.ReadUnaligned<byte>(srcp + (nint)k);
+                            int cc = (int)ss[k];
                             if (HtmlUtil.IsSpace(cc) || cc == 62) { break; }
                             k = k + 1;
                         }
@@ -515,6 +515,7 @@ public class HtmlParser {
         int rawStart = this.pos;
         int searchFrom = this.pos;
         int at = -1;
+        ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>(this.srcPtr, this.len);
         while (searchFrom < this.len) {
             int cand = this.FindIgnoreCase(closeTag, searchFrom);
             if (cand < 0) { break; }
@@ -523,7 +524,7 @@ public class HtmlParser {
                 at = cand;
                 break;
             }
-            int dc = (int)NativeMemory.ReadUnaligned<byte>(this.srcPtr + (nint)after);
+            int dc = (int)ss[after];
             if (dc == 62 || dc == 47 || HtmlUtil.IsSpace(dc)) {
                 at = cand;
                 break;

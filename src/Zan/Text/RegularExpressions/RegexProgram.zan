@@ -423,7 +423,8 @@ internal partial class RegexProgram {
     // 返回 `(cp << 3) | byteLen`，到达末尾返回 -1；非法 UTF-8（含过长编码、代理项、超 U+10FFFF）回退为 U+FFFD/1 字节以保证前进。
     public static int DecodeAt(nint buf, int len, int sp) {
         if (sp < 0 || sp >= len) { return -1; }
-        int b0 = (int)NativeMemory.ReadUnaligned<byte>(buf + (nint)sp);
+        ReadOnlySpan<byte> bs = new ReadOnlySpan<byte>(buf, len);
+        int b0 = (int)bs[sp];
         if (b0 < 128) { return (b0 << 3) | 1; }
         if (b0 < 194 || b0 > 244) { return (65533 << 3) | 1; }
         int need = 0;
@@ -440,7 +441,7 @@ internal partial class RegexProgram {
         }
         for (int k = 1; k <= need; k = k + 1) {
             if (sp + k >= len) { return (65533 << 3) | 1; }
-            int b = (int)NativeMemory.ReadUnaligned<byte>(buf + (nint)(sp + k));
+            int b = (int)bs[sp + k];
             if (b < 128 || b >= 192) { return (65533 << 3) | 1; }
             cp = (cp << 6) | (b - 128);
         }
@@ -458,7 +459,7 @@ internal partial class RegexProgram {
         return packed < 0 ? 1 : packed & 7;
     }
 
-    // 直接从 string 解码 UTF-8 码点（零 NativeMemory 拷贝、零 Span 包装；拒绝过长/代理项/超 U+10FFFF）。
+    // 直接从 string 解码 UTF-8 码点（零额外拷贝、零 Span 包装；拒绝过长/代理项/超 U+10FFFF）。
     public static int DecodeStrAt(string s, int len, int sp) {
         if (sp < 0 || sp >= len) { return -1; }
         int b0 = s[sp] & 255;
@@ -616,26 +617,27 @@ internal partial class RegexProgram {
     bool MatchAssertion(int o, int pc, RegexRun run, int sp) {
         int len = run.len;
         nint inpPtr = run.inputPtr;
+        ReadOnlySpan<byte> inp = new ReadOnlySpan<byte>(inpPtr, len);
         if (o == 8) {
             if (sp == 0) { return true; }
-            return this.multiline && NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)(sp - 1)) == (byte)10;
+            return this.multiline && inp[sp - 1] == (byte)10;
         }
         if (o == 9) {
             if (sp == len) { return true; }
-            if (NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)sp) != (byte)10) { return false; }
+            if (inp[sp] != (byte)10) { return false; }
             return this.multiline || sp == len - 1;
         }
         if (o == 12) { return sp == 0; }
         if (o == 13) {
             if (sp == len) { return true; }
             return this.axArr[pc] == 1 && sp == len - 1
-                && NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)sp) == (byte)10;
+                && inp[sp] == (byte)10;
         }
         if (o == 14) { return sp == run.origin; }
-        bool before = sp > 0 && RegexProgram.IsWordCp((int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)(sp - 1)));
+        bool before = sp > 0 && RegexProgram.IsWordCp((int)inp[sp - 1]);
         bool after = false;
         if (sp < len) {
-            int b = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)sp);
+            int b = (int)inp[sp];
             if (b < 128) {
                 after = RegexProgram.IsWordCp(b);
             } else {
@@ -653,10 +655,10 @@ internal partial class RegexProgram {
         if (gs < 0 || ge < gs) { return sp; }
         int n = ge - gs;
         if (sp + n > run.len) { return -1; }
-        nint inpPtr = run.inputPtr;
+        ReadOnlySpan<byte> inp = new ReadOnlySpan<byte>(run.inputPtr, run.len);
         for (int k = 0; k < n; k = k + 1) {
-            int a = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)(gs + k));
-            int b = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)(sp + k));
+            int a = (int)inp[gs + k];
+            int b = (int)inp[sp + k];
             if (a != b) {
                 if (!this.ignoreCase || RegexProgram.Fold(a) != RegexProgram.Fold(b)) { return -1; }
             }
@@ -672,13 +674,16 @@ internal partial class RegexProgram {
         }
         int len = run.len;
         nint inpPtr = run.inputPtr;
-        nint opP = this.opPtr;
-        nint axP = this.axPtr;
-        nint ayP = this.ayPtr;
-        nint azP = this.azPtr;
-        nint cLoP = this.clsLoPtr;
-        nint cHiP = this.clsHiPtr;
-        nint capsP = (nint)run.caps;
+        ReadOnlySpan<byte> inp = new ReadOnlySpan<byte>(inpPtr, len);
+        int instLen = this.opArr.Length;
+        ReadOnlySpan<int> opS = new ReadOnlySpan<int>(this.opPtr, instLen);
+        ReadOnlySpan<int> axS = new ReadOnlySpan<int>(this.axPtr, instLen);
+        ReadOnlySpan<int> ayS = new ReadOnlySpan<int>(this.ayPtr, instLen);
+        ReadOnlySpan<int> azS = new ReadOnlySpan<int>(this.azPtr, instLen);
+        int clsLen = this.clsMaskLo == null ? 0 : this.clsMaskLo.Length;
+        ReadOnlySpan<long> cLoS = new ReadOnlySpan<long>(this.clsLoPtr, clsLen);
+        ReadOnlySpan<long> cHiS = new ReadOnlySpan<long>(this.clsHiPtr, clsLen);
+        Span<int> capsS = new Span<int>((nint)run.caps, run.caps.Length);
         while (true) {
             if (run.overflow) { return false; }
             run.budget = run.budget - 1;
@@ -686,17 +691,14 @@ internal partial class RegexProgram {
                 run.overflow = true;
                 return false;
             }
-            nint pcOff = (nint)(pc << 2);
-            int o = NativeMemory.ReadUnaligned<int>(opP + pcOff);
+            int o = opS[pc];
             if (o == 3) {
                 // OpClass (最热指令)
                 if (sp >= len) { return false; }
-                int b0 = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)sp);
-                int ci = NativeMemory.ReadUnaligned<int>(axP + pcOff);
+                int b0 = (int)inp[sp];
+                int ci = axS[pc];
                 if (b0 < 128) {
-                    long mask = b0 < 64
-                        ? NativeMemory.ReadUnaligned<long>(cLoP + (nint)(ci << 3))
-                        : NativeMemory.ReadUnaligned<long>(cHiP + (nint)(ci << 3));
+                    long mask = b0 < 64 ? cLoS[ci] : cHiS[ci];
                     if ((mask & (1L << (b0 & 63))) == 0L) { return false; }
                     pc = pc + 1;
                     sp = sp + 1;
@@ -708,17 +710,16 @@ internal partial class RegexProgram {
                 }
             } else if (o == 19) {
                 // OpClassRepGreedy: 单条紧循环吞并连续字符类，再从最长处回溯
-                int ci = NativeMemory.ReadUnaligned<int>(axP + pcOff);
-                int minReq = NativeMemory.ReadUnaligned<int>(ayP + pcOff);
-                int nextPc = NativeMemory.ReadUnaligned<int>(azP + pcOff);
-                nint ciOff = (nint)(ci << 3);
-                long mlo = NativeMemory.ReadUnaligned<long>(cLoP + ciOff);
-                long mhi = NativeMemory.ReadUnaligned<long>(cHiP + ciOff);
+                int ci = axS[pc];
+                int minReq = ayS[pc];
+                int nextPc = azS[pc];
+                long mlo = cLoS[ci];
+                long mhi = cHiS[ci];
                 int startSp = sp;
                 int cur = sp;
                 bool hasNonAscii = false;
                 while (cur < len) {
-                    int b = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)cur);
+                    int b = (int)inp[cur];
                     if (b < 128) {
                         long mask = b < 64 ? mlo : mhi;
                         if ((mask & (1L << (b & 63))) == 0L) { break; }
@@ -753,7 +754,7 @@ internal partial class RegexProgram {
                     int p = startSp;
                     pos[0] = p;
                     while (p < cur) {
-                        int b = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)p);
+                        int b = (int)inp[p];
                         p = p + (b < 128 ? 1 : (RegexProgram.DecodeAt(inpPtr, len, p) & 7));
                         cnt = cnt + 1;
                         pos[cnt] = p;
@@ -771,16 +772,15 @@ internal partial class RegexProgram {
                 }
             } else if (o == 20) {
                 // OpClassRepLazy: 先满足 minReq，再逐字符向后尝试
-                int ci = NativeMemory.ReadUnaligned<int>(axP + pcOff);
-                int minReq = NativeMemory.ReadUnaligned<int>(ayP + pcOff);
-                int nextPc = NativeMemory.ReadUnaligned<int>(azP + pcOff);
-                nint ciOff = (nint)(ci << 3);
-                long mlo = NativeMemory.ReadUnaligned<long>(cLoP + ciOff);
-                long mhi = NativeMemory.ReadUnaligned<long>(cHiP + ciOff);
+                int ci = axS[pc];
+                int minReq = ayS[pc];
+                int nextPc = azS[pc];
+                long mlo = cLoS[ci];
+                long mhi = cHiS[ci];
                 int cur = sp;
                 if (minReq > 0) {
                     if (cur >= len) { return false; }
-                    int b0 = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)cur);
+                    int b0 = (int)inp[cur];
                     if (b0 < 128) {
                         long mask = b0 < 64 ? mlo : mhi;
                         if ((mask & (1L << (b0 & 63))) == 0L) { return false; }
@@ -796,7 +796,7 @@ internal partial class RegexProgram {
                     if (run.overflow || cur >= len) { return false; }
                     run.budget = run.budget - 1;
                     if (run.budget <= 0) { run.overflow = true; return false; }
-                    int b = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)cur);
+                    int b = (int)inp[cur];
                     if (b < 128) {
                         long mask = b < 64 ? mlo : mhi;
                         if ((mask & (1L << (b & 63))) == 0L) { return false; }
@@ -808,9 +808,9 @@ internal partial class RegexProgram {
                     }
                 }
             } else if (o == 21) {
-                // OpAnyRepGreedy: SIMD memchr 定位行尾，再反向回溯
-                int minReq = NativeMemory.ReadUnaligned<int>(ayP + pcOff);
-                int nextPc = NativeMemory.ReadUnaligned<int>(azP + pcOff);
+                // OpAnyRepGreedy: SIMD Buffer.IndexOf 定位行尾，再反向回溯
+                int minReq = ayS[pc];
+                int nextPc = azS[pc];
                 int startSp = sp;
                 int limit = len;
                 if (!this.dotAll && sp < len) {
@@ -823,10 +823,7 @@ internal partial class RegexProgram {
                     run.budget = run.budget - spanLen;
                     if (run.budget <= 0) { run.overflow = true; return false; }
                 }
-                bool hasNonAscii = false;
-                for (int k = startSp; k < limit; k = k + 1) {
-                    if ((NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)k) & 128) != 0) { hasNonAscii = true; break; }
-                }
+                bool hasNonAscii = !Buffer.IsAscii(run.input, startSp, spanLen);
                 if (!hasNonAscii) {
                     int minSp = startSp + minReq;
                     int cur = limit;
@@ -845,7 +842,7 @@ internal partial class RegexProgram {
                     int p = startSp;
                     pos[0] = p;
                     while (p < limit) {
-                        int b = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)p);
+                        int b = (int)inp[p];
                         p = p + (b < 128 ? 1 : (RegexProgram.DecodeAt(inpPtr, len, p) & 7));
                         cnt = cnt + 1;
                         pos[cnt] = p;
@@ -863,12 +860,12 @@ internal partial class RegexProgram {
                 }
             } else if (o == 22) {
                 // OpAnyRepLazy
-                int minReq = NativeMemory.ReadUnaligned<int>(ayP + pcOff);
-                int nextPc = NativeMemory.ReadUnaligned<int>(azP + pcOff);
+                int minReq = ayS[pc];
+                int nextPc = azS[pc];
                 int cur = sp;
                 if (minReq > 0) {
                     if (cur >= len) { return false; }
-                    int b0 = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)cur);
+                    int b0 = (int)inp[cur];
                     if (b0 < 128) {
                         if (!this.dotAll && b0 == 10) { return false; }
                         cur = cur + 1;
@@ -883,7 +880,7 @@ internal partial class RegexProgram {
                     if (run.overflow || cur >= len) { return false; }
                     run.budget = run.budget - 1;
                     if (run.budget <= 0) { run.overflow = true; return false; }
-                    int b = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)cur);
+                    int b = (int)inp[cur];
                     if (b < 128) {
                         if (!this.dotAll && b == 10) { return false; }
                         cur = cur + 1;
@@ -896,8 +893,8 @@ internal partial class RegexProgram {
             } else if (o == 1) {
                 // OpChar
                 if (sp >= len) { return false; }
-                int b0 = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)sp);
-                int want = NativeMemory.ReadUnaligned<int>(axP + pcOff);
+                int b0 = (int)inp[sp];
+                int want = axS[pc];
                 if (b0 < 128) {
                     if (b0 != want && (!this.ignoreCase || RegexProgram.Fold(b0) != RegexProgram.Fold(want))) {
                         return false;
@@ -916,23 +913,23 @@ internal partial class RegexProgram {
                 }
             } else if (o == 6) {
                 // OpSplit
-                if (this.Step(run, NativeMemory.ReadUnaligned<int>(axP + pcOff), sp, depth + 1)) { return true; }
+                if (this.Step(run, axS[pc], sp, depth + 1)) { return true; }
                 if (run.overflow) { return false; }
-                pc = NativeMemory.ReadUnaligned<int>(ayP + pcOff);
+                pc = ayS[pc];
             } else if (o == 5) {
                 // OpJmp
-                pc = NativeMemory.ReadUnaligned<int>(axP + pcOff);
+                pc = axS[pc];
             } else if (o == 7) {
                 // OpSave
-                nint slotOff = (nint)(NativeMemory.ReadUnaligned<int>(axP + pcOff) << 2);
-                int old = NativeMemory.ReadUnaligned<int>(capsP + slotOff);
-                NativeMemory.WriteUnaligned<int>(capsP + slotOff, sp);
+                int slot = axS[pc];
+                int old = capsS[slot];
+                capsS[slot] = sp;
                 if (this.Step(run, pc + 1, sp, depth + 1)) { return true; }
-                NativeMemory.WriteUnaligned<int>(capsP + slotOff, old);
+                capsS[slot] = old;
                 return false;
             } else if (o == 15) {
                 // OpMark
-                int slot = NativeMemory.ReadUnaligned<int>(axP + pcOff);
+                int slot = axS[pc];
                 int old = run.marks[slot];
                 run.marks[slot] = sp;
                 if (this.Step(run, pc + 1, sp, depth + 1)) { return true; }
@@ -940,13 +937,11 @@ internal partial class RegexProgram {
                 return false;
             } else if (o == 16) {
                 // OpEmptyChk
-                pc = run.marks[NativeMemory.ReadUnaligned<int>(axP + pcOff)] == sp
-                    ? NativeMemory.ReadUnaligned<int>(ayP + pcOff)
-                    : pc + 1;
+                pc = run.marks[axS[pc]] == sp ? ayS[pc] : pc + 1;
             } else if (o == 2) {
                 // OpAny
                 if (sp >= len) { return false; }
-                int b0 = (int)NativeMemory.ReadUnaligned<byte>(inpPtr + (nint)sp);
+                int b0 = (int)inp[sp];
                 if (b0 < 128) {
                     if (!this.dotAll && b0 == 10) { return false; }
                     pc = pc + 1;
@@ -963,11 +958,11 @@ internal partial class RegexProgram {
                 return true;
             } else if (o == 17) {
                 // OpLook
-                int kind = NativeMemory.ReadUnaligned<int>(axP + pcOff);
-                int cont = NativeMemory.ReadUnaligned<int>(ayP + pcOff);
+                int kind = axS[pc];
+                int cont = ayS[pc];
                 int at = sp;
                 if (kind == 2 || kind == 3) {
-                    at = sp - NativeMemory.ReadUnaligned<int>(azP + pcOff);
+                    at = sp - azS[pc];
                     if (at < 0) {
                         if (kind == 2) { return false; }
                         pc = cont;
@@ -990,7 +985,7 @@ internal partial class RegexProgram {
                 return true;
             } else if (o == 11) {
                 // OpBackref
-                int nextSp = this.StepBackref(run, NativeMemory.ReadUnaligned<int>(axP + pcOff), sp);
+                int nextSp = this.StepBackref(run, axS[pc], sp);
                 if (nextSp < 0) { return false; }
                 pc = pc + 1;
                 sp = nextSp;

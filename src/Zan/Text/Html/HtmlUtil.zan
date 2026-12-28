@@ -78,14 +78,15 @@ internal class HtmlUtil {
         return false;
     }
 
-    // 直接将转义结果写入已有 StringBuilder，免去中间 string 分配（NativeMemory 无边界扫描）。
+    // 直接将转义结果写入已有 StringBuilder，免去中间 string 分配（ReadOnlySpan 扫描 + StringView 切片冲刷）。
     public static void EscapeTo(StringBuilder sb, string text, bool isAttr) {
         if (sb == null || text == null || text.Length == 0) { return; }
         int n = text.Length;
         nint tp = (nint)text;
+        ReadOnlySpan<byte> ts = new ReadOnlySpan<byte>(tp, n);
         int from = 0;
         for (int i = 0; i < n; i = i + 1) {
-            int c = (int)NativeMemory.ReadUnaligned<byte>(tp + (nint)i);
+            int c = (int)ts[i];
             if (c > 62) { continue; }
             string rep = null;
             if (c == 38) { rep = "&amp;"; }

@@ -1,5 +1,3 @@
-using System;
-using System.Text;
 namespace Zan.Text.RegularExpressions;
 
 // 正则表达式命名组实体（消除 groupNames/groupNums 平行列表反模式）。

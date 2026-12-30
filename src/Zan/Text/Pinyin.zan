@@ -4,11 +4,11 @@ using System.IO;
 namespace Zan.Text;
 
 public class Pinyin {
-    public static Dictionary<string, string> cache;
-    private static PinyinTables s_tables;
+    public static Dictionary<string, string>? cache;
+    private static PinyinTables? s_tables;
     private static object initLock = new object();
 
-    private static PinyinTables EnsureTables() {
+    private static PinyinTables? EnsureTables() {
         lock (Pinyin.initLock) {
             if (Pinyin.s_tables != null) { return Pinyin.s_tables; }
             string[] tbl = new string[20992];
@@ -18,7 +18,7 @@ public class Pinyin {
             nint blobPtr = (nint)blob;
             int blobLen = 0;
             Dictionary<string, int> blobOffs = new Dictionary<string, int>();
-            Dictionary<string, string> extra = null;
+            Dictionary<string, string>? extra = null;
             Dictionary<string, string> intern = new Dictionary<string, string>();
             string data = Pinyin.LoadData();
             int dataLen = data.Length;
@@ -86,11 +86,11 @@ public class Pinyin {
         }
     }
 
-    private static byte[] GrowBuf(byte[] buf, int used, long need, out nint bp) {
+    private static byte[] GrowBuf(byte[]? buf, int used, long need, out nint bp) {
         if (need > 2147483591L) {
             throw new InvalidOperationException("Pinyin buffer capacity overflow");
         }
-        long capL = (long)buf.Length * 2L;
+        long capL = (long)buf!.Length * 2L;
         if (capL < 64L) { capL = 64L; }
         while (capL < need) {
             capL = capL * 2L;
@@ -117,18 +117,18 @@ public class Pinyin {
 
     public static string ToPinyin(string text) {
         if (text == null || text.Length == 0) { return ""; }
-        PinyinTables tables = Pinyin.EnsureTables();
-        byte[] blob = tables.bmpBlob;
-        int[] offLen = tables.bmpOffLen;
-        string[] tbl = tables.bmpTable;
-        Dictionary<string, string> extra = tables.extraCache;
+        PinyinTables? tables = Pinyin.EnsureTables();
+        byte[] blob = tables!.bmpBlob;
+        int[] offLen = tables!.bmpOffLen;
+        string[] tbl = tables!.bmpTable;
+        Dictionary<string, string>? extra = tables!.extraCache;
 
         int len = text.Length;
         nint tPtr = (nint)text;
         Span<byte> tsp = new Span<byte>(tPtr, len);
         Span<byte> blobSp = new Span<byte>((nint)blob, blob.Length);
         Span<int> offSp = new Span<int>((nint)offLen, offLen.Length);
-        byte[] outBuf = null;
+        byte[]? outBuf = null;
         nint outPtr = (nint)0;
         Span<byte> outSp = new Span<byte>((nint)0, 0);
         int outCap = 0;
@@ -156,7 +156,7 @@ public class Pinyin {
                             outSp = new Span<byte>(outPtr, outCap);
                         } else if ((long)di + (long)segLen + (long)pyLen > (long)outCap) {
                             outBuf = Pinyin.GrowBuf(outBuf, di, (long)di + (long)segLen + (long)pyLen, out outPtr);
-                            outCap = outBuf.Length;
+                            outCap = outBuf!.Length;
                             outSp = new Span<byte>(outPtr, outCap);
                         }
                         if (segLen > 0) {
@@ -187,8 +187,8 @@ public class Pinyin {
                             outPtr = (nint)outBuf;
                             outSp = new Span<byte>(outPtr, outCap);
                         } else if ((long)di + (long)segLen + (long)pyLen > (long)outCap) {
-                            outBuf = Pinyin.GrowBuf(outBuf, di, (long)di + (long)segLen + (long)pyLen, out outPtr);
-                            outCap = outBuf.Length;
+                            outBuf = Pinyin.GrowBuf(outBuf!, di, (long)di + (long)segLen + (long)pyLen, out outPtr);
+                            outCap = outBuf!.Length;
                             outSp = new Span<byte>(outPtr, outCap);
                         }
                         if (segLen > 0) {
@@ -214,8 +214,8 @@ public class Pinyin {
                             outPtr = (nint)outBuf;
                             outSp = new Span<byte>(outPtr, outCap);
                         } else if ((long)di + (long)segLen + (long)pyLen > (long)outCap) {
-                            outBuf = Pinyin.GrowBuf(outBuf, di, (long)di + (long)segLen + (long)pyLen, out outPtr);
-                            outCap = outBuf.Length;
+                            outBuf = Pinyin.GrowBuf(outBuf!, di, (long)di + (long)segLen + (long)pyLen, out outPtr);
+                            outCap = outBuf!.Length;
                             outSp = new Span<byte>(outPtr, outCap);
                         }
                         if (segLen > 0) {
@@ -240,7 +240,7 @@ public class Pinyin {
         int tail = len - nonHanStart;
         if (tail > 0) {
             if ((long)di + (long)tail > (long)outCap) {
-                outBuf = Pinyin.GrowBuf(outBuf, di, (long)di + (long)tail, out outPtr);
+                outBuf = Pinyin.GrowBuf(outBuf!, di, (long)di + (long)tail, out outPtr);
             }
             Buffer.CopyString(text, nonHanStart, outBuf, di, tail);
             di = di + tail;
@@ -251,16 +251,16 @@ public class Pinyin {
     // characters pass through. "中文" -> "ZW", "hello 世界" -> "hello SJ".
     public static string Initials(string text) {
         if (text == null || text.Length == 0) { return ""; }
-        PinyinTables tables = Pinyin.EnsureTables();
-        byte[] ini = tables.bmpInitial;
-        string[] tbl = tables.bmpTable;
-        Dictionary<string, string> extra = tables.extraCache;
+        PinyinTables? tables = Pinyin.EnsureTables();
+        byte[] ini = tables!.bmpInitial;
+        string[] tbl = tables!.bmpTable;
+        Dictionary<string, string>? extra = tables!.extraCache;
 
         int len = text.Length;
         nint tPtr = (nint)text;
         Span<byte> tsp = new Span<byte>(tPtr, len);
         Span<byte> iniSp = new Span<byte>((nint)ini, ini.Length);
-        byte[] outBuf = null;
+        byte[]? outBuf = null;
         nint outPtr = (nint)0;
         Span<byte> outSp = new Span<byte>((nint)0, 0);
         int di = 0;
@@ -341,7 +341,7 @@ public class Pinyin {
         return Buffer.GetString(outBuf, 0, di);
     }
 
-    public static string ToPinyinChar(string ch) {
+    public static string? ToPinyinChar(string ch) {
         if (ch != null && ch.Length == 3) { return Pinyin.Lookup(ch); }
         return "";
     }
@@ -349,7 +349,7 @@ public class Pinyin {
     public static Dictionary<string, string> Table() {
         lock (Pinyin.initLock) {
             if (Pinyin.cache == null) { Pinyin.cache = Pinyin.Build(); }
-            return Pinyin.cache;
+            return Pinyin.cache!;
         }
     }
 
@@ -378,19 +378,19 @@ public class Pinyin {
 
     public static string Lookup(string han) {
         if (han == null || han.Length == 0) { return ""; }
-        PinyinTables tables = Pinyin.EnsureTables();
+        PinyinTables? tables = Pinyin.EnsureTables();
         if (han.Length == 3) {
             Span<byte> sp = new Span<byte>((nint)han, 3);
             int c0 = sp[0] & 255;
             if ((c0 & 0xF0) == 0xE0) {
                 int cp = ((c0 & 0x0F) << 12) | ((sp[1] & 0x3F) << 6) | (sp[2] & 0x3F);
                 if (cp >= 0x4E00 && cp <= 0x9FFF) {
-                    string py = tables.bmpTable[cp - 0x4E00];
+                    string py = tables!.bmpTable[cp - 0x4E00];
                     return py != null ? py : "";
                 }
             }
         }
-        Dictionary<string, string> extra = tables.extraCache;
+        Dictionary<string, string>? extra = tables!.extraCache;
         if (extra != null) {
             string v = "";
             if (extra.TryGetValue(han, out v)) { return v; }
@@ -479,9 +479,9 @@ public class Pinyin {
 // string py = Pinyin.ToPinyin("Zan 语言"); // "Zan  yuyan"
 // "汉字拼音" line per GB2312 hanzi), not in compiled code — like the Gui
 internal class PinyinTables {
-    public string[] bmpTable;
-    public byte[] bmpInitial;
-    public byte[] bmpBlob;
-    public int[] bmpOffLen;
-    public Dictionary<string, string> extraCache;
+    public string[] bmpTable = new string[0];
+    public byte[] bmpInitial = new byte[0];
+    public byte[] bmpBlob = new byte[0];
+    public int[] bmpOffLen = new int[0];
+    public Dictionary<string, string>? extraCache = new Dictionary<string, string>();
 }

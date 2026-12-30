@@ -14,7 +14,7 @@ internal struct CssPseudo {
     // 不支持/解析不了 → 永不匹配。
     public bool unsupported;
     // ":not(...)" 的参数解析结果。
-    public CssCompound notCompound;
+    public CssCompound? notCompound;
     // ":nth-child(...)" 的 an+b。
     public int nthA;
     public int nthB;

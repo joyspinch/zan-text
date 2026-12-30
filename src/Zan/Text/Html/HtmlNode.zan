@@ -17,10 +17,10 @@ public class HtmlNode {
     // 文本/注释内容。
     public string text;
     // 属性（名字小写 → 值）。同名属性取第一个（HTML 规则）；按需懒建，消除文本/无属性节点字典分配。
-    internal Dictionary<string, string> attrsMap;
+    internal Dictionary<string, string>? attrsMap;
     // 热属性缓存（class / id）；未对外暴露 attrs 字典时零哈希直接命中。
-    internal string cachedClass;
-    internal string cachedId;
+    internal string? cachedClass;
+    internal string? cachedId;
     internal bool attrsExposed;
     public Dictionary<string, string> attrs {
         get {
@@ -34,7 +34,7 @@ public class HtmlNode {
         }
     }
     // 子节点；按需懒建，消除文本/注释/叶子节点列表分配。
-    internal List<HtmlNode> childList;
+    internal List<HtmlNode>? childList;
     public List<HtmlNode> children {
         get {
             if (this.childList == null) { this.childList = new List<HtmlNode>(); }
@@ -43,7 +43,7 @@ public class HtmlNode {
         set { this.childList = value; }
     }
     // 父节点（弱引用，见上面的说明）。
-    private weak HtmlNode parentNode;
+    private weak HtmlNode? parentNode;
     // 在父节点的 children 里的下标。
     public int index;
 
@@ -86,16 +86,16 @@ public class HtmlNode {
     }
 
     // 直接父节点（顶层节点返回文档根；父已被回收时返回 null）。
-    public HtmlNode Parent() {
+    public HtmlNode? Parent() {
         return this.parentNode;
     }
 
     // 最近的元素祖先（顶层节点返回 null）。
-    public HtmlNode ElementParent() {
-        HtmlNode p = this.parentNode;
+    public HtmlNode? ElementParent() {
+        HtmlNode? p = this.parentNode;
         while (p != null) {
             if (p.IsElement()) { return p; }
-            p = p.parentNode;
+            p = p!.parentNode;
         }
         return null;
     }
@@ -103,10 +103,10 @@ public class HtmlNode {
     // 元素祖先的个数（顶层元素是 0）。
     public int ElementAncestorCount() {
         int n = 0;
-        HtmlNode p = this.parentNode;
+        HtmlNode? p = this.parentNode;
         while (p != null) {
             if (p.IsElement()) { n = n + 1; }
-            p = p.parentNode;
+            p = p!.parentNode;
         }
         return n;
     }
@@ -117,24 +117,24 @@ public class HtmlNode {
         if (child == this) {
             throw new InvalidOperationException("HtmlNode.AppendChild: cannot append a node to itself");
         }
-        if (child.childList != null && child.childList.Count > 0) {
-            HtmlNode anc = this.parentNode;
+        if (child.childList != null && child.childList!.Count > 0) {
+            HtmlNode? anc = this.parentNode;
             int guard = 0;
             while (anc != null && guard < 1024) {
                 if (anc == child) {
                     throw new InvalidOperationException("HtmlNode.AppendChild: cycle detected");
                 }
-                anc = anc.parentNode;
+                anc = anc!.parentNode;
                 guard = guard + 1;
             }
         }
-        HtmlNode oldParent = child.parentNode;
+        HtmlNode? oldParent = child.parentNode;
         if (oldParent != null && oldParent.childList != null) {
             int oi = child.index;
-            if (oi >= 0 && oi < oldParent.childList.Count && oldParent.childList[oi] == child) {
+            if (oi >= 0 && oi < oldParent.childList!.Count && oldParent.childList[oi] == child) {
                 oldParent.RemoveChildAt(oi);
             } else {
-                for (int i = 0; i < oldParent.childList.Count; i = i + 1) {
+                for (int i = 0; i < oldParent.childList!.Count; i = i + 1) {
                     if (oldParent.childList[i] == child) {
                         oldParent.RemoveChildAt(i);
                         break;
@@ -143,17 +143,17 @@ public class HtmlNode {
             }
         }
         if (this.childList == null) { this.childList = new List<HtmlNode>(); }
-        child.index = this.childList.Count;
-        this.childList.Add(child);
+        child.index = this.childList!.Count;
+        this.childList!.Add(child);
         child.parentNode = this;
     }
 
     // 删掉第 i 个子节点（清掉旧父指针，后面兄弟的 index 顺移）。
     public void RemoveChildAt(int i) {
-        if (this.childList == null || i < 0 || i >= this.childList.Count) { return; }
+        if (this.childList == null || i < 0 || i >= this.childList!.Count) { return; }
         this.childList[i].parentNode = null;
-        this.childList.RemoveAt(i);
-        for (int k = i; k < this.childList.Count; k = k + 1) {
+        this.childList!.RemoveAt(i);
+        for (int k = i; k < this.childList!.Count; k = k + 1) {
             this.childList[k].index = k;
         }
     }
@@ -162,21 +162,21 @@ public class HtmlNode {
     public string Get(string name, string fallback) {
         if (name == null || this.attrsMap == null) { return fallback; }
         string v;
-        if (this.attrsMap.TryGetValue(name, out v)) { return v; }
+        if (this.attrsMap!.TryGetValue(name, out v)) { return v; }
         return fallback;
     }
 
     // 是否带这个属性。
     public bool Has(string name) {
         if (name == null || this.attrsMap == null) { return false; }
-        return this.attrsMap.ContainsKey(name);
+        return this.attrsMap!.ContainsKey(name);
     }
 
     // 设置属性（值为 null 等于删除）。
     public void SetAttr(string name, string value) {
         if (name == null) { return; }
         if (value == null) {
-            if (this.attrsMap != null) { this.attrsMap.Remove(name); }
+            if (this.attrsMap != null) { this.attrsMap!.Remove(name); }
             if (name == "class") { this.cachedClass = null; }
             else if (name == "id") { this.cachedId = null; }
             return;
@@ -187,7 +187,7 @@ public class HtmlNode {
         else if (name == "id") { this.cachedId = value; }
     }
 
-    internal string GetIdFast() {
+    internal string? GetIdFast() {
         if (!this.attrsExposed) {
             return this.cachedId != null ? this.cachedId : "";
         }
@@ -214,12 +214,12 @@ public class HtmlNode {
         if (name == null || name.Length == 0) { return false; }
         string raw = "";
         if (!this.attrsExposed) {
-            raw = this.cachedClass;
-            if (raw == null) { return false; }
+            if (this.cachedClass == null) { return false; }
+            raw = this.cachedClass!;
         } else {
-            if (this.attrsMap == null || !this.attrsMap.TryGetValue("class", out raw)) { return false; }
+            if (this.attrsMap == null || !this.attrsMap!.TryGetValue("class", out raw)) { return false; }
         }
-        int n = raw.Length;
+        int n = raw!.Length;
         int wl = name.Length;
         if (n < wl) { return false; }
         if (n == wl) { return raw == name; }
@@ -253,7 +253,7 @@ public class HtmlNode {
     public List<HtmlNode> ElementChildren() {
         List<HtmlNode> out2 = new List<HtmlNode>();
         if (this.childList == null) { return out2; }
-        for (int i = 0; i < this.childList.Count; i = i + 1) {
+        for (int i = 0; i < this.childList!.Count; i = i + 1) {
             if (this.childList[i].IsElement()) { out2.Add(this.childList[i]); }
         }
         return out2;
@@ -268,7 +268,7 @@ public class HtmlNode {
 
     static void CollectTextDepth(HtmlNode node, StringBuilder sb, int depth) {
         if (node == null || sb == null || depth > 512 || node.childList == null) { return; }
-        for (int i = 0; i < node.childList.Count; i = i + 1) {
+        for (int i = 0; i < node.childList!.Count; i = i + 1) {
             HtmlNode c = node.childList[i];
             if (c.type == HtmlNodeType.Text) { sb.Append(c.text); }
             else if (c.type == HtmlNodeType.Element) { HtmlNode.CollectTextDepth(c, sb, depth + 1); }
@@ -279,7 +279,7 @@ public class HtmlNode {
     public string InnerHtml() {
         StringBuilder sb = new StringBuilder();
         if (this.childList != null) {
-            for (int i = 0; i < this.childList.Count; i = i + 1) {
+            for (int i = 0; i < this.childList!.Count; i = i + 1) {
                 HtmlNode.WriteOuterDepth(this.childList[i], sb, 0);
             }
         }
@@ -302,7 +302,7 @@ public class HtmlNode {
         if (node == null || sb == null || depth > 512) { return; }
         if (node.type == HtmlNodeType.Document) {
             if (node.childList != null) {
-                for (int i = 0; i < node.childList.Count; i = i + 1) {
+                for (int i = 0; i < node.childList!.Count; i = i + 1) {
                     HtmlNode.WriteOuterDepth(node.childList[i], sb, depth + 1);
                 }
             }
@@ -330,8 +330,8 @@ public class HtmlNode {
         }
         sb.Append("<");
         sb.Append(node.tag);
-        if (node.attrsMap != null && node.attrsMap.Count > 0) {
-            List<string> keys = node.attrsMap.Keys;
+        if (node.attrsMap != null && node.attrsMap!.Count > 0) {
+            List<string> keys = node.attrsMap!.Keys;
             for (int i = 0; i < keys.Count; i = i + 1) {
                 sb.Append(" ");
                 sb.Append(keys[i]);
@@ -343,7 +343,7 @@ public class HtmlNode {
         sb.Append(">");
         if (HtmlUtil.IsVoidTag(node.tag)) { return; }
         if (node.childList != null) {
-            for (int i = 0; i < node.childList.Count; i = i + 1) {
+            for (int i = 0; i < node.childList!.Count; i = i + 1) {
                 HtmlNode.WriteOuterDepth(node.childList[i], sb, depth + 1);
             }
         }
@@ -353,12 +353,12 @@ public class HtmlNode {
     }
 
     // 在本节点的子树里按 CSS 选择器查询（不含本节点）。
-    public List<HtmlNode> Query(string selector) {
+    public List<HtmlNode>? Query(string selector) {
         return CssSelector.Query(this, selector);
     }
 
     // 在本节点的子树里按 CSS 选择器查第一个（没有返回 null）。
-    public HtmlNode Find(string selector) {
+    public HtmlNode? Find(string selector) {
         return CssSelector.Find(this, selector);
     }
 }

@@ -13,7 +13,7 @@ namespace Zan.Text.RegularExpressions;
 public class Match {
     bool success;
     string input;
-    int[] caps;
+    int[]? caps;
     int groups;
 
     public Match() {
@@ -44,7 +44,7 @@ public class Match {
     }
 
     // 从扁平 int[] 捕获槽直接构造匹配（零 List 开销）。
-    public static Match FromCapsArr(string input, int[] caps, int groups) {
+    public static Match FromCapsArr(string input, int[]? caps, int groups) {
         Match m = new Match();
         m.success = true;
         m.input = input;

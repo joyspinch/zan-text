@@ -247,7 +247,7 @@ public class HtmlPolicy {
             if ((c0 == 111 || c0 == 79) && (c1 == 110 || c1 == 78)) { return false; }
         }
         if (this.allowedAttributes.Contains(attr)) { return true; }
-        List<string> extra = null;
+        List<string> extra;
         if (tag != null && this.tagAttributes.TryGetValue(tag, out extra)) {
             for (int i = 0; i < extra.Count; i = i + 1) {
                 if (extra[i] == attr) { return true; }

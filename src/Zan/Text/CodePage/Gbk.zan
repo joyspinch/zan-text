@@ -32,7 +32,7 @@ public class Gbk {
     // BMP 码点（0..65535）→ 打包的 GBK 字节对 ((lead << 8) | trail)，-1 表示未映射。
     static int[] reverseBmp;
     // 非 BMP 码点回退表（如存在补充平面映射则懒填充）。
-    static Dictionary<int, int> reverseSupp;
+    static Dictionary<int, int>? reverseSupp;
     // 后继字节 0..255 → 列号（0..189）或 -1，消除解码热循环内每次 3 条分支判断。
     static int[] trailCol;
     private static object tableLock = new object();
@@ -90,7 +90,7 @@ public class Gbk {
                 int[] bmp = new int[65536];
                 for (int i = 0; i < 65536; i = i + 1) { bmp[i] = -1; }
                 int[] cs = Gbk.Codes();
-                Dictionary<int, int> supp = null;
+                Dictionary<int, int>? supp = null;
                 int trailCnt = GbkTable.TrailCount;
                 for (int i = 0; i < cs.Length; i = i + 1) {
                     int cp = cs[i];
@@ -257,7 +257,7 @@ public class Gbk {
         if (codePoint < 65536) { return bmp[codePoint] >= 0; }
         if (Gbk.reverseSupp != null) {
             int p;
-            return Gbk.reverseSupp.TryGetValue(codePoint, out p);
+            return Gbk.reverseSupp!.TryGetValue(codePoint, out p);
         }
         return false;
     }
@@ -324,7 +324,7 @@ public class Gbk {
                 packed = bmp[cp];
             } else if (Gbk.reverseSupp != null) {
                 int sp;
-                if (Gbk.reverseSupp.TryGetValue(cp, out sp)) { packed = sp; }
+                if (Gbk.reverseSupp!.TryGetValue(cp, out sp)) { packed = sp; }
             }
             if (packed >= 0) {
                 dst[di] = (byte)(packed >> 8);

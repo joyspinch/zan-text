@@ -26,7 +26,7 @@ public class HtmlParser {
     int pos;
     List<HtmlNode> open;
     string[] nameCache;
-    HtmlPolicy sanitizePolicy;
+    HtmlPolicy? sanitizePolicy;
     // 超过 MaxNestingDepth 后进入 dropContentTags（如 svg/iframe/template）时抑制其子树，防深度截断逃逸。
     int deepDropDepth;
     string deepDropTag;
@@ -251,7 +251,7 @@ public class HtmlParser {
         // HTML5 §13.2.5.42: 提前闭合空注释 "<!-->" 与 "<!--->"。
         if (start < this.len && ss[start] == (byte)62) {
             this.pos = start + 1;
-            if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy.stripComments)) {
+            if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy!.stripComments)) {
                 this.Current().AppendChild(HtmlNode.CommentNode(""));
             }
             return;
@@ -260,7 +260,7 @@ public class HtmlParser {
             && ss[start] == (byte)45
             && ss[start + 1] == (byte)62) {
             this.pos = start + 2;
-            if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy.stripComments)) {
+            if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy!.stripComments)) {
                 this.Current().AppendChild(HtmlNode.CommentNode(""));
             }
             return;
@@ -291,7 +291,7 @@ public class HtmlParser {
         } else {
             this.pos = end + closeLen;
         }
-        if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy.stripComments)) {
+        if (this.deepDropDepth == 0 && (this.sanitizePolicy == null || !this.sanitizePolicy!.stripComments)) {
             string body = end < 0
                 ? this.src.Substring(start, this.len - start)
                 : this.src.Substring(start, end - start);
@@ -387,7 +387,7 @@ public class HtmlParser {
         bool keepAttrs = true;
         bool tagAllowed = false;
         bool dropContent = false;
-        HtmlPolicy sp = this.sanitizePolicy;
+        HtmlPolicy? sp = this.sanitizePolicy;
         if (sp != null) {
             tagAllowed = sp.TagAllowed(name);
             if (!tagAllowed) {
@@ -448,7 +448,7 @@ public class HtmlParser {
             if (sp != null && tagAllowed && !sp.AttributeAllowed(name, attrName)) { continue; }
             // HTML 规则：同名属性取第一个。
             // 首个属性免 ContainsKey 二次哈希；同时维护 class/id 热属性缓存。
-            Dictionary<string, string> am = node.attrsMap;
+            Dictionary<string, string>? am = node.attrsMap;
             if (am == null) {
                 am = new Dictionary<string, string>();
                 node.attrsMap = am;

@@ -18,12 +18,12 @@ public class HtmlDocument {
     }
 
     // 按 CSS 选择器查询（文档顺序）。
-    public List<HtmlNode> Query(string selector) {
+    public List<HtmlNode>? Query(string selector) {
         return CssSelector.Query(this.root, selector);
     }
 
     // 按 CSS 选择器查第一个（没有返回 null）。
-    public HtmlNode Find(string selector) {
+    public HtmlNode? Find(string selector) {
         return CssSelector.Find(this.root, selector);
     }
 

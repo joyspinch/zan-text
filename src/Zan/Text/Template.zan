@@ -20,13 +20,13 @@ public class Template {
         if (s == null) { return ""; }
         int len = s.Length;
         int last = 0;
-        StringBuilder sb = null;
+        StringBuilder? sb = null;
         nint sp = (nint)s;
         ReadOnlySpan<byte> ss = new ReadOnlySpan<byte>(sp, len);
         for (int i = 0; i < len; i = i + 1) {
             int c = (int)ss[i];
             if (c > 62) { continue; }
-            string esc = null;
+            string? esc = null;
             if (c == 38) { esc = "&amp;"; }
             else if (c == 60) { esc = "&lt;"; }
             else if (c == 62) { esc = "&gt;"; }
@@ -54,7 +54,7 @@ public class Template {
         for (int i = 0; i < len; i = i + 1) {
             int c = (int)ss[i];
             if (c > 62) { continue; }
-            string esc = null;
+            string? esc = null;
             if (c == 38) { esc = "&amp;"; }
             else if (c == 60) { esc = "&lt;"; }
             else if (c == 62) { esc = "&gt;"; }

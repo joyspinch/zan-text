@@ -15,7 +15,7 @@ internal class CssComplex {
     internal List<int> combKinds;
     // 分支组合符（descendant / sibling）计数；≥2 时才可能回溯并启用共享 failMemo。
     internal int branchCombCount;
-    internal Dict<HtmlNode, long> failMemo;
+    internal Dict<HtmlNode, long>? failMemo;
 
     public CssComplex() {
         this.compounds = new List<CssCompound>();

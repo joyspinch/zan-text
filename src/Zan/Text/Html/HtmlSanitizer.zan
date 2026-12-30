@@ -149,7 +149,7 @@ public class HtmlSanitizer {
     }
 
     static void WriteChildren(HtmlNode parent, HtmlPolicy policy, StringBuilder sb) {
-        List<HtmlNode> children = parent.childList;
+        List<HtmlNode>? children = parent.childList;
         if (children == null) { return; }
         int cnt = children.Count;
         for (int i = 0; i < cnt; i = i + 1) {
@@ -207,12 +207,12 @@ public class HtmlSanitizer {
     }
 
     static void WriteAttrs(HtmlNode node, HtmlPolicy policy, StringBuilder sb) {
-        if (node.attrsMap == null || node.attrsMap.Count == 0) { return; }
+        if (node.attrsMap == null || node.attrsMap!.Count == 0) { return; }
         if (policy.allowedAttributes.Count() == 0
             && (policy.tagAttributes.Count == 0 || !policy.tagAttributes.ContainsKey(node.tag))) {
             return;
         }
-        List<string> keys = node.attrsMap.Keys;
+        List<string> keys = node.attrsMap!.Keys;
         for (int i = 0; i < keys.Count; i = i + 1) {
             string name = keys[i];
             if (!policy.AttributeAllowed(node.tag, name)) { continue; }
@@ -255,8 +255,8 @@ public class HtmlSanitizer {
         StringBuilder sb = new StringBuilder();
         sb.Append("<");
         sb.Append(node.tag);
-        if (node.attrsMap != null && node.attrsMap.Count > 0) {
-            List<string> keys = node.attrsMap.Keys;
+        if (node.attrsMap != null && node.attrsMap!.Count > 0) {
+            List<string> keys = node.attrsMap!.Keys;
             for (int i = 0; i < keys.Count; i = i + 1) {
                 sb.Append(" ");
                 sb.Append(keys[i]);

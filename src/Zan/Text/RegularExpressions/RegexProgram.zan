@@ -65,12 +65,12 @@ internal partial class RegexProgram {
     int parseDepth;
 
     // 编译期冻结的扁平字节码、128 位 ASCII 字符类位图与扫描预过滤元数据。
-    int[] opArr;
-    int[] axArr;
-    int[] ayArr;
-    int[] azArr;
-    long[] clsMaskLo;
-    long[] clsMaskHi;
+    int[]? opArr;
+    int[]? axArr;
+    int[]? ayArr;
+    int[]? azArr;
+    long[]? clsMaskLo;
+    long[]? clsMaskHi;
     nint opPtr;
     nint axPtr;
     nint ayPtr;
@@ -675,15 +675,15 @@ internal partial class RegexProgram {
         int len = run.len;
         nint inpPtr = run.inputPtr;
         ReadOnlySpan<byte> inp = new ReadOnlySpan<byte>(inpPtr, len);
-        int instLen = this.opArr.Length;
+        int instLen = this.opArr!.Length;
         ReadOnlySpan<int> opS = new ReadOnlySpan<int>(this.opPtr, instLen);
         ReadOnlySpan<int> axS = new ReadOnlySpan<int>(this.axPtr, instLen);
         ReadOnlySpan<int> ayS = new ReadOnlySpan<int>(this.ayPtr, instLen);
         ReadOnlySpan<int> azS = new ReadOnlySpan<int>(this.azPtr, instLen);
-        int clsLen = this.clsMaskLo == null ? 0 : this.clsMaskLo.Length;
+        int clsLen = this.clsMaskLo == null ? 0 : this.clsMaskLo!.Length;
         ReadOnlySpan<long> cLoS = new ReadOnlySpan<long>(this.clsLoPtr, clsLen);
         ReadOnlySpan<long> cHiS = new ReadOnlySpan<long>(this.clsHiPtr, clsLen);
-        Span<int> capsS = new Span<int>((nint)run.caps, run.caps.Length);
+        Span<int> capsS = new Span<int>((nint)run.caps, run.caps!.Length);
         while (true) {
             if (run.overflow) { return false; }
             run.budget = run.budget - 1;

@@ -29,7 +29,7 @@ namespace Zan.Text.RegularExpressions;
 // 失控，匹配器设有回溯步骤预算：耗尽时抛出
 // <see cref="RegexBudgetException"/>，而不是把超时伪装成"无匹配"。
 public class Regex {
-    RegexProgram prog;
+    RegexProgram? prog;
     string pattern;
 
     public Regex() {
@@ -61,11 +61,11 @@ public class Regex {
         if (pattern == null) {
             throw new ArgumentException("Invalid regular expression: pattern is null");
         }
-        RegexProgram p = RegexProgram.Compile(pattern, ignoreCase);
-        if (p.Error().Length > 0) {
+        RegexProgram? p = RegexProgram.Compile(pattern, ignoreCase);
+        if (p!.Error().Length > 0) {
             // throw 不会释放此帧的局部变量，所以先丢弃失败的
             // 程序再退出
-            string why = p.Error();
+            string why = p!.Error();
             p = null;
             throw new ArgumentException("Invalid regular expression '" + pattern
                                         + "': " + why);
@@ -88,19 +88,19 @@ public class Regex {
     public string Pattern() { return this.pattern; }
 
     // 捕获组数量，含组 0。
-    public int GroupCount() { return this.prog.GroupCount(); }
+    public int GroupCount() { return this.prog!.GroupCount(); }
 
     // 命名组 `name` 的组号，没有该名字时返回 -1。
-    public int GroupNumber(string name) { return this.prog.GroupNumber(name); }
+    public int GroupNumber(string name) { return this.prog!.GroupNumber(name); }
 
     // 所有命名组的名字。
-    public List<string> GroupNames() { return this.prog.GroupNames(); }
+    public List<string> GroupNames() { return this.prog!.GroupNames(); }
 
     // 模式在 `input` 任意位置匹配时返回 true（零 Match 分配快路径）。
     public bool IsMatch(string input) {
         if (input == null) { return false; }
         int len = input.Length;
-        RegexRun run = RegexRun.Create(input, len, this.prog.GroupCount() * 2, this.prog.MarkCount());
+        RegexRun run = RegexRun.Create(input, len, this.prog!.GroupCount() * 2, this.prog!.MarkCount());
         int rc = this.ScanFromStr(input, len, 0, run);
         if (rc == -2) { this.Overflow(0); }
         return rc >= 0;
@@ -117,25 +117,25 @@ public class Regex {
         int len = input.Length;
         if (start < 0) { start = 0; }
         if (start > len) { return Match.Failure(); }
-        RegexRun run = RegexRun.Create(input, len, this.prog.GroupCount() * 2, this.prog.MarkCount());
+        RegexRun run = RegexRun.Create(input, len, this.prog!.GroupCount() * 2, this.prog!.MarkCount());
         int rc = this.ScanFromStr(input, len, start, run);
         if (rc == -2) { this.Overflow(start); }
         if (rc < 0) { return Match.Failure(); }
-        return Match.FromCapsArr(input, run.caps, this.prog.GroupCount());
+        return Match.FromCapsArr(input, run.caps, this.prog!.GroupCount());
     }
 
     // 在 `input` 上从 `start` 起找最左匹配（复用 RegexRun，带起始/必现字节 SIMD 预过滤）。
     // 返回 0 表示成功（`run.caps` 已填好），-1 无匹配，-2 预算耗尽。
     public int ScanFromStr(string input, int len, int start, RegexRun run) {
-        RegexProgram p = this.prog;
+        RegexProgram? p = this.prog;
         nint ptr = run.inputPtr;
         ReadOnlySpan<byte> inp = new ReadOnlySpan<byte>(ptr, len);
-        int sk = p.startKind;
-        int reqB = p.reqByte;
+        int sk = p!.startKind;
+        int reqB = p!.reqByte;
         if (sk == 4) {
             // C+ R 锚定反向预过滤：SIMD memchr 直跳 R，再反扫连续 C 起点（严格保最左匹配语义）
-            long mlo = p.startMaskLo;
-            long mhi = p.startMaskHi;
+            long mlo = p!.startMaskLo;
+            long mhi = p!.startMaskHi;
             int search = start + 1;
             while (search < len) {
                 int hit = Buffer.IndexOf(input, search, len - search, (byte)reqB);
@@ -149,7 +149,7 @@ public class Regex {
                     rStart = rStart - 1;
                 }
                 for (int at4 = rStart; at4 < hit; at4 = at4 + 1) {
-                    int end4 = p.RunAtStr(run, at4, start);
+                    int end4 = p!.RunAtStr(run, at4, start);
                     if (end4 == -2) { return -2; }
                     if (end4 >= 0) { return 0; }
                 }
@@ -167,13 +167,13 @@ public class Regex {
         if (sk == 1) {
             // 仅在开头匹配 (^ / \A)
             if (start != 0) { return -1; }
-            int end0 = p.RunAtStr(run, 0, start);
+            int end0 = p!.RunAtStr(run, 0, start);
             if (end0 == -2) { return -2; }
             return end0 >= 0 ? 0 : -1;
         }
         if (sk == 2) {
             // 精确 ASCII 首字节：用 SIMD Buffer.IndexOf 直接跳至候选起点
-            int sb0 = p.startByte;
+            int sb0 = p!.startByte;
             int at = start;
             while (at < len) {
                 int hit = Buffer.IndexOf(input, at, len - at, (byte)sb0);
@@ -182,7 +182,7 @@ public class Regex {
                     nextReq = Buffer.IndexOf(input, hit, len - hit, (byte)reqB);
                     if (nextReq < 0) { return -1; }
                 }
-                int end = p.RunAtStr(run, hit, start);
+                int end = p!.RunAtStr(run, hit, start);
                 if (end == -2) { return -2; }
                 if (end >= 0) { return 0; }
                 at = hit + 1;
@@ -191,9 +191,9 @@ public class Regex {
         }
         if (sk == 3) {
             // 起始字符类 128 位 ASCII 位图快跳
-            long mlo = p.startMaskLo;
-            long mhi = p.startMaskHi;
-            bool allowNonAscii = p.startAllowsNonAscii;
+            long mlo = p!.startMaskLo;
+            long mhi = p!.startMaskHi;
+            bool allowNonAscii = p!.startAllowsNonAscii;
             int at = start;
             while (at < len) {
                 int b = (int)inp[at];
@@ -211,7 +211,7 @@ public class Regex {
                     nextReq = Buffer.IndexOf(input, at, len - at, (byte)reqB);
                     if (nextReq < 0) { return -1; }
                 }
-                int end = p.RunAtStr(run, at, start);
+                int end = p!.RunAtStr(run, at, start);
                 if (end == -2) { return -2; }
                 if (end >= 0) { return 0; }
                 at = at + (b < 128 ? 1 : RegexProgram.StepWidth(ptr, len, at));
@@ -220,7 +220,7 @@ public class Regex {
         }
         int at0 = start;
         while (true) {
-            int end = p.RunAtStr(run, at0, start);
+            int end = p!.RunAtStr(run, at0, start);
             if (end == -2) { return -2; }
             if (end >= 0) { return 0; }
             if (at0 >= len) { return -1; }
@@ -242,14 +242,14 @@ public class Regex {
         List<Match> all = new List<Match>();
         if (input == null) { return all; }
         int len = input.Length;
-        int groups = this.prog.GroupCount();
-        RegexRun run = RegexRun.Create(input, len, groups * 2, this.prog.MarkCount());
+        int groups = this.prog!.GroupCount();
+        RegexRun run = RegexRun.Create(input, len, groups * 2, this.prog!.MarkCount());
         int at = 0;
         while (at <= len) {
             int rc = this.ScanFromStr(input, len, at, run);
             if (rc == -2) { this.Overflow(at); }
             if (rc < 0) { break; }
-            Match m = Match.FromCapsArr(input, run.caps, groups);
+            Match m = Match.FromCapsArr(input, run.caps!, groups);
             all.Add(m);
             int mStart = run.caps[0];
             int mEnd = run.caps[1];
@@ -266,8 +266,8 @@ public class Regex {
     public int Count(string input) {
         if (input == null) { return 0; }
         int len = input.Length;
-        int groups = this.prog.GroupCount();
-        RegexRun run = RegexRun.Create(input, len, groups * 2, this.prog.MarkCount());
+        int groups = this.prog!.GroupCount();
+        RegexRun run = RegexRun.Create(input, len, groups * 2, this.prog!.MarkCount());
         int total = 0;
         int at = 0;
         while (at <= len) {
@@ -292,8 +292,8 @@ public class Regex {
     public string Replace(string input, string replacement) {
         if (input == null) { return ""; }
         int len = input.Length;
-        int groups = this.prog.GroupCount();
-        RegexRun run = RegexRun.Create(input, len, groups * 2, this.prog.MarkCount());
+        int groups = this.prog!.GroupCount();
+        RegexRun run = RegexRun.Create(input, len, groups * 2, this.prog!.MarkCount());
         int rc = this.ScanFromStr(input, len, 0, run);
         if (rc == -2) { this.Overflow(0); }
         if (rc < 0) { return input; }
@@ -305,9 +305,9 @@ public class Regex {
 
         // 预解析含 '$' 的替换模板为 (kind, a, b) 段：
         // kind=0 表示 rep[a..a+b) 字面量；kind=1 表示捕获组号 a；kind=2 表示单个 '$' 字节。
-        int[] segKind = null;
-        int[] segA = null;
-        int[] segB = null;
+        int[]? segKind = null;
+        int[]? segA = null;
+        int[]? segB = null;
         int segCount = 0;
         if (!plain) {
             int maxSeg = repLen + 2;
@@ -403,7 +403,7 @@ public class Regex {
         byte[] outBuf = new byte[cap];
         int outLen = 0;
         nint inPtr = run.inputPtr;
-        int[] caps = run.caps;
+        int[]? caps = run.caps;
         int outPos = 0;
         int at = 0;
         while (true) {
@@ -573,7 +573,7 @@ public class Regex {
                 int j = i + 2;
                 while (j < n) {
                     int dj = replacement[j] & 255;
-                    if (dj >= 48 && dj <= 57 && gi * 10 + (dj - 48) < this.prog.GroupCount()) {
+                    if (dj >= 48 && dj <= 57 && gi * 10 + (dj - 48) < this.prog!.GroupCount()) {
                         gi = gi * 10 + (dj - 48);
                         j = j + 1;
                     } else {
@@ -599,11 +599,11 @@ public class Regex {
         if (body == null || body.Length == 0) { return -1; }
         long v = 0L;
         int len = body.Length;
-        int gc = this.prog.GroupCount();
+        int gc = this.prog!.GroupCount();
         for (int i = 0; i < len; i = i + 1) {
             int c = body[i] & 255;
             if (c < 48 || c > 57) {
-                return this.prog.GroupNumber(body);
+                return this.prog!.GroupNumber(body);
             }
             v = v * 10L + (long)(c - 48);
             if (v >= (long)gc) { return -1; }
@@ -632,9 +632,9 @@ public class Regex {
         List<string> parts = new List<string>();
         if (input == null) { return parts; }
         int len = input.Length;
-        int groups = this.prog.GroupCount();
-        RegexRun run = RegexRun.Create(input, len, groups * 2, this.prog.MarkCount());
-        int[] caps = run.caps;
+        int groups = this.prog!.GroupCount();
+        RegexRun run = RegexRun.Create(input, len, groups * 2, this.prog!.MarkCount());
+        int[]? caps = run.caps;
         nint inPtr = run.inputPtr;
         int partStart = 0;
         int at = 0;
@@ -690,7 +690,7 @@ public class Regex {
         if (text == null) { return ""; }
         int n = text.Length;
         if (n == 0) { return ""; }
-        StringBuilder sb = null;
+        StringBuilder? sb = null;
         int start = 0;
         for (int i = 0; i < n; i = i + 1) {
             if (Regex.IsMetaChar(text[i] & 255)) {

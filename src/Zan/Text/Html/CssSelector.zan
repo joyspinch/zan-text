@@ -30,7 +30,7 @@ public class CssSelector {
     private static int MaxComplexCompounds = 62;
 
     // 在 scope 的子树里查询（文档顺序，不含 scope 本身）。
-    public static List<HtmlNode> Query(HtmlNode scope, string selector) {
+    public static List<HtmlNode>? Query(HtmlNode scope, string selector) {
         if (scope == null) { return new List<HtmlNode>(); }
         CssSelector p = new CssSelector();
         p.src = selector == null ? "" : selector;
@@ -47,7 +47,7 @@ public class CssSelector {
     }
 
     // 在 scope 的子树里查第一个（命中即刻早退，不扫描剩余节点）。
-    public static HtmlNode Find(HtmlNode scope, string selector) {
+    public static HtmlNode? Find(HtmlNode scope, string selector) {
         if (scope == null) { return null; }
         CssSelector p = new CssSelector();
         p.src = selector == null ? "" : selector;
@@ -62,7 +62,7 @@ public class CssSelector {
 
     private static void CollectSingle(HtmlNode scope, CssComplex cx, List<HtmlNode> hits, bool needCount, int depth) {
         if (depth >= CssSelector.MaxTraversalDepth) { return; }
-        List<HtmlNode> children = scope.childList;
+        List<HtmlNode>? children = scope.childList;
         if (children == null) { return; }
         int cnt = children.Count;
         int elemTotal = -1;
@@ -78,16 +78,16 @@ public class CssSelector {
             if (c.type == HtmlNodeType.Element) {
                 if (CssSelector.MatchComplexAt(c, cx, elemIdx, elemTotal)) { hits.Add(c); }
                 elemIdx = elemIdx + 1;
-                if (c.childList != null && c.childList.Count > 0) {
+                if (c.childList != null && c.childList!.Count > 0) {
                     CssSelector.CollectSingle(c, cx, hits, needCount, depth + 1);
                 }
             }
         }
     }
 
-    private static HtmlNode FindFirstSingle(HtmlNode scope, CssComplex cx, bool needCount, int depth) {
+    private static HtmlNode? FindFirstSingle(HtmlNode scope, CssComplex cx, bool needCount, int depth) {
         if (depth >= CssSelector.MaxTraversalDepth) { return null; }
-        List<HtmlNode> children = scope.childList;
+        List<HtmlNode>? children = scope.childList;
         if (children == null) { return null; }
         int cnt = children.Count;
         int elemTotal = -1;
@@ -103,8 +103,8 @@ public class CssSelector {
             if (c.type == HtmlNodeType.Element) {
                 if (CssSelector.MatchComplexAt(c, cx, elemIdx, elemTotal)) { return c; }
                 elemIdx = elemIdx + 1;
-                if (c.childList != null && c.childList.Count > 0) {
-                    HtmlNode found = CssSelector.FindFirstSingle(c, cx, needCount, depth + 1);
+                if (c.childList != null && c.childList!.Count > 0) {
+                    HtmlNode? found = CssSelector.FindFirstSingle(c, cx, needCount, depth + 1);
                     if (found != null) { return found; }
                 }
             }
@@ -127,7 +127,7 @@ public class CssSelector {
 
     void Collect(HtmlNode scope, List<CssComplex> list, List<HtmlNode> hits, bool needCount, int depth) {
         if (depth >= CssSelector.MaxTraversalDepth) { return; }
-        List<HtmlNode> children = scope.childList;
+        List<HtmlNode>? children = scope.childList;
         if (children == null) { return; }
         int cnt = children.Count;
         int elemTotal = -1;
@@ -146,7 +146,7 @@ public class CssSelector {
                 if (c.IsElement()) {
                     if (CssSelector.MatchComplexAt(c, cx0, elemIdx, elemTotal)) { hits.Add(c); }
                     elemIdx = elemIdx + 1;
-                    if (c.childList != null && c.childList.Count > 0) {
+                    if (c.childList != null && c.childList!.Count > 0) {
                         this.Collect(c, list, hits, needCount, depth + 1);
                     }
                 }
@@ -160,16 +160,16 @@ public class CssSelector {
                     if (CssSelector.MatchComplexAt(c, list[k], elemIdx, elemTotal)) { hits.Add(c); break; }
                 }
                 elemIdx = elemIdx + 1;
-                if (c.childList != null && c.childList.Count > 0) {
+                if (c.childList != null && c.childList!.Count > 0) {
                     this.Collect(c, list, hits, needCount, depth + 1);
                 }
             }
         }
     }
 
-    HtmlNode FindFirst(HtmlNode scope, List<CssComplex> list, bool needCount, int depth) {
+    HtmlNode? FindFirst(HtmlNode scope, List<CssComplex> list, bool needCount, int depth) {
         if (depth >= CssSelector.MaxTraversalDepth) { return null; }
-        List<HtmlNode> children = scope.childList;
+        List<HtmlNode>? children = scope.childList;
         if (children == null) { return null; }
         int cnt = children.Count;
         int elemTotal = -1;
@@ -188,8 +188,8 @@ public class CssSelector {
                 if (c.IsElement()) {
                     if (CssSelector.MatchComplexAt(c, cx0, elemIdx, elemTotal)) { return c; }
                     elemIdx = elemIdx + 1;
-                    if (c.childList != null && c.childList.Count > 0) {
-                        HtmlNode found = this.FindFirst(c, list, needCount, depth + 1);
+                    if (c.childList != null && c.childList!.Count > 0) {
+                        HtmlNode? found = this.FindFirst(c, list, needCount, depth + 1);
                         if (found != null) { return found; }
                     }
                 }
@@ -203,8 +203,8 @@ public class CssSelector {
                     if (CssSelector.MatchComplexAt(c, list[k], elemIdx, elemTotal)) { return c; }
                 }
                 elemIdx = elemIdx + 1;
-                if (c.childList != null && c.childList.Count > 0) {
-                    HtmlNode found = this.FindFirst(c, list, needCount, depth + 1);
+                if (c.childList != null && c.childList!.Count > 0) {
+                    HtmlNode? found = this.FindFirst(c, list, needCount, depth + 1);
                     if (found != null) { return found; }
                 }
             }
@@ -536,7 +536,7 @@ public class CssSelector {
         if (n == 0) { return false; }
         if (!CssSelector.MatchCompoundAt(node, cx.compounds[n - 1], elemIdx, elemTotal)) { return false; }
         if (n == 1) { return true; }
-        Dict<HtmlNode, long> failMemo = null;
+        Dict<HtmlNode, long>? failMemo = null;
         if (cx.branchCombCount >= 2) {
             failMemo = cx.failMemo;
             if (failMemo == null) {
@@ -549,7 +549,7 @@ public class CssSelector {
 
     // node 匹配 compound[idx+1]，再往上找 compound[idx] 的匹配；
     // failMemo 按节点位图缓存已证实失败的 idx（防深 DOM 下多后代/兄弟组合符指数回溯）。
-    static bool MatchChain(HtmlNode node, CssComplex cx, int idx, Dict<HtmlNode, long> failMemo) {
+    static bool MatchChain(HtmlNode node, CssComplex cx, int idx, Dict<HtmlNode, long>? failMemo) {
         if (idx < 0) { return true; }
         if (failMemo != null && idx < 62) {
             long mask = 0L;
@@ -560,7 +560,7 @@ public class CssSelector {
         int comb = cx.combKinds[idx + 1];
         CssCompound target = cx.compounds[idx];
         if (comb == 1) {  // child
-            HtmlNode p = node.Parent();
+            HtmlNode? p = node.Parent();
             if (p != null && p.IsElement()
                 && CssSelector.MatchCompoundAt(p, target, -1, -1)
                 && CssSelector.MatchChain(p, cx, idx - 1, failMemo)) {
@@ -574,7 +574,7 @@ public class CssSelector {
             return false;
         }
         if (comb == 2) {  // descendant
-            HtmlNode p = node.ElementParent();
+            HtmlNode? p = node.ElementParent();
             while (p != null) {
                 if (CssSelector.MatchCompoundAt(p, target, -1, -1)
                     && CssSelector.MatchChain(p, cx, idx - 1, failMemo)) { return true; }
@@ -588,11 +588,11 @@ public class CssSelector {
             return false;
         }
         // adjacent（紧邻, 3）/ sibling（任意前序, 4）
-        HtmlNode parent = node.Parent();
+        HtmlNode? parent = node.Parent();
         if (parent == null || parent.childList == null) { return false; }
-        List<HtmlNode> sibs = parent.childList;
+        List<HtmlNode>? sibs = parent.childList;
         int startIdx = node.index;
-        if (startIdx > sibs.Count) { startIdx = sibs.Count; }
+        if (startIdx > sibs!.Count) { startIdx = sibs!.Count; }
         int limit = (comb == 3) ? 1 : startIdx;
         int seen = 0;
         for (int i = startIdx - 1; i >= 0 && seen < limit; i = i - 1) {
@@ -641,7 +641,7 @@ public class CssSelector {
     }
 
     // ":not(...)" 用：只比类型/id/类/属性，不比伪类。
-    static bool MatchSimple(HtmlNode node, CssCompound c) {
+    static bool MatchSimple(HtmlNode node, CssCompound? c) {
         if (c == null || c.unsupported) { return false; }
         if (c.hasTagFilter && node.tag != c.tag) { return false; }
         if (c.id.Length > 0 && node.GetIdFast() != c.id) { return false; }
@@ -659,7 +659,7 @@ public class CssSelector {
     static bool MatchAttr(HtmlNode node, CssAttr a) {
         if (node.attrsMap == null) { return false; }
         string v;
-        if (!node.attrsMap.TryGetValue(a.name, out v)) { return false; }
+        if (!node.attrsMap!.TryGetValue(a.name, out v)) { return false; }
         int k = a.opKind;
         if (k == 0) { return true; }
         if (k == 1) { return v == a.value; }
@@ -692,7 +692,7 @@ public class CssSelector {
             if (elemIdx >= 0 && elemTotal >= 0) { return elemIdx == 0 && elemTotal == 1; }
             return !CssSelector.HasPrevElementSibling(node) && !CssSelector.HasNextElementSibling(node);
         }
-        if (pk == 4) { return node.childList == null || node.childList.Count == 0; }
+        if (pk == 4) { return node.childList == null || node.childList!.Count == 0; }
         if (pk == 5) { return node.ElementAncestorCount() == 0; }
         if (pk == 6) { return !CssSelector.MatchSimple(node, p.notCompound); }
         if (pk == 7 || pk == 8) {
@@ -710,10 +710,10 @@ public class CssSelector {
     }
 
     static bool HasPrevElementSibling(HtmlNode node) {
-        HtmlNode parent = node.Parent();
+        HtmlNode? parent = node.Parent();
         if (parent == null || parent.childList == null) { return false; }
         int limit = node.index;
-        if (limit > parent.childList.Count) { limit = parent.childList.Count; }
+        if (limit > parent.childList!.Count) { limit = parent.childList!.Count; }
         for (int i = limit - 1; i >= 0; i = i - 1) {
             if (parent.childList[i].IsElement()) { return true; }
         }
@@ -721,9 +721,9 @@ public class CssSelector {
     }
 
     static bool HasNextElementSibling(HtmlNode node) {
-        HtmlNode parent = node.Parent();
+        HtmlNode? parent = node.Parent();
         if (parent == null || parent.childList == null) { return false; }
-        int cnt = parent.childList.Count;
+        int cnt = parent.childList!.Count;
         int start = node.index + 1;
         if (start < 0) { start = 0; }
         for (int i = start; i < cnt; i = i + 1) {
@@ -734,11 +734,11 @@ public class CssSelector {
 
     // 前面有多少个元素兄弟。
     static int ElementIndex(HtmlNode node) {
-        HtmlNode parent = node.Parent();
+        HtmlNode? parent = node.Parent();
         if (parent == null || parent.childList == null) { return 0; }
         int n = 0;
         int limit = node.index;
-        if (limit > parent.childList.Count) { limit = parent.childList.Count; }
+        if (limit > parent.childList!.Count) { limit = parent.childList!.Count; }
         for (int i = 0; i < limit; i = i + 1) {
             if (parent.childList[i].IsElement()) { n = n + 1; }
         }
@@ -747,12 +747,12 @@ public class CssSelector {
 
     // 前面有多少个同名标签的元素兄弟（:nth-of-type 用）。
     static int ElementTypeIndex(HtmlNode node) {
-        HtmlNode parent = node.Parent();
+        HtmlNode? parent = node.Parent();
         if (parent == null || parent.childList == null) { return 0; }
         string tag = node.tag;
         int n = 0;
         int limit = node.index;
-        if (limit > parent.childList.Count) { limit = parent.childList.Count; }
+        if (limit > parent.childList!.Count) { limit = parent.childList!.Count; }
         for (int i = 0; i < limit; i = i + 1) {
             HtmlNode sib = parent.childList[i];
             if (sib.IsElement() && sib.tag == tag) { n = n + 1; }

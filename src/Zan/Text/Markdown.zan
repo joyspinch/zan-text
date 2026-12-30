@@ -158,7 +158,7 @@ public class Markdown {
         for (int i = start; i < end; i = i + 1) {
             int c = (int)sp[i];
             if (c > 62) { continue; }
-            string esc = null;
+            string? esc = null;
             if (c == 38) { esc = "&amp;"; }
             else if (c == 60) { esc = "&lt;"; }
             else if (c == 62) { esc = "&gt;"; }
@@ -246,7 +246,7 @@ public class Markdown {
                     }
                     continue;
                 }
-                string esc = null;
+                string? esc = null;
                 if (c == 38) { esc = "&amp;"; }
                 else if (c == 60) { esc = "&lt;"; }
                 else if (c == 62) { esc = "&gt;"; }
@@ -513,13 +513,13 @@ public class Markdown {
         if (text == null) { return ""; }
         int len = text.Length;
         int last = 0;
-        StringBuilder html = null;
+        StringBuilder? html = null;
         nint tp = (nint)text;
         ReadOnlySpan<byte> sp = new ReadOnlySpan<byte>(tp, len);
         for (int i = 0; i < len; i = i + 1) {
             int c = (int)sp[i];
             if (c > 62) { continue; }
-            string esc = null;
+            string? esc = null;
             if (c == 38) { esc = "&amp;"; }
             else if (c == 60) { esc = "&lt;"; }
             else if (c == 62) { esc = "&gt;"; }

@@ -88,7 +88,7 @@ internal class HtmlUtil {
         for (int i = 0; i < n; i = i + 1) {
             int c = (int)ts[i];
             if (c > 62) { continue; }
-            string rep = null;
+            string? rep = null;
             if (c == 38) { rep = "&amp;"; }
             else if (c == 60) { rep = "&lt;"; }
             else if (c == 62) { rep = "&gt;"; }
@@ -166,7 +166,7 @@ internal class HtmlUtil {
         int i = Buffer.IndexOf(text, 0, n, (byte)38);
         if (i < 0) { return text; }
 
-        StringBuilder sb = null;
+        StringBuilder? sb = null;
         int start = 0;
         while (i >= 0 && i < n) {
             string rep = "";
@@ -201,7 +201,7 @@ internal class HtmlUtil {
             return text.Substring(sliceStart, sliceLen);
         }
 
-        StringBuilder sb = null;
+        StringBuilder? sb = null;
         int start = sliceStart;
         while (i >= 0 && i < end) {
             string rep = "";

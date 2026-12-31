@@ -508,11 +508,11 @@ public class Regex {
         Match m = this.Find(input);
         if (!m.Success()) { return input; }
         StringBuilder sb = new StringBuilder();
-        sb.Append(input.Substring(0, m.Index()));
+        sb.Append(new StringView((nint)input, m.Index()));
         sb.Append(this.ExpandFor(replacement, m));
         int at = m.Index() + m.Length();
         if (at < input.Length) {
-            sb.Append(input.Substring(at, input.Length - at));
+            sb.Append(new StringView((nint)input + (nint)at, input.Length - at));
         }
         return sb.ToString();
     }
@@ -541,7 +541,7 @@ public class Regex {
                 continue;
             }
             if (i > start) {
-                sb.Append(replacement.Substring(start, i - start));
+                sb.Append(new StringView((nint)replacement + (nint)start, i - start));
             }
             int d = replacement[i + 1] & 255;
             if (d == 36) {
@@ -561,7 +561,7 @@ public class Regex {
                     string body = replacement.Substring(i + 2, close - i - 2);
                     int gi = this.RefNumber(body);
                     if (gi < 0) {
-                        sb.Append(replacement.Substring(i, close - i + 1));
+                        sb.Append(new StringView((nint)replacement + (nint)i, close - i + 1));
                     } else {
                         sb.Append(m.Group(gi));
                     }
@@ -589,7 +589,7 @@ public class Regex {
             }
         }
         if (start < n) {
-            sb.Append(replacement.Substring(start, n - start));
+            sb.Append(new StringView((nint)replacement + (nint)start, n - start));
         }
         return sb.ToString();
     }
@@ -696,7 +696,7 @@ public class Regex {
             if (Regex.IsMetaChar(text[i] & 255)) {
                 if (sb == null) { sb = new StringBuilder(); }
                 if (i > start) {
-                    sb.Append(text.Substring(start, i - start));
+                    sb.Append(new StringView((nint)text + (nint)start, i - start));
                 }
                 sb.Append("\\");
                 start = i;
@@ -704,7 +704,7 @@ public class Regex {
         }
         if (sb == null) { return text; }
         if (n > start) {
-            sb.Append(text.Substring(start, n - start));
+            sb.Append(new StringView((nint)text + (nint)start, n - start));
         }
         return sb.ToString();
     }
